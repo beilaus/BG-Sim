@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-.PHONY: all clean build gz reset_position docker test
+.PHONY: all clean build gz reset_position docker test display
 
 # Run the interactive simulation launch manager
 all:
@@ -24,6 +24,15 @@ reset_position:
 	source install/setup.bash && ros2 service call /reset_car std_srvs/srv/Trigger {}
 
 test:
-	./scripts/test.sh
+	rm -rf build/ install/ log/
+	colcon build
+	source install/setup.bash && \
+	export LOW_SENSOR_RATES=true && \
+	colcon test --packages-select bgr_description --event-handlers console_direct+ && \
+	colcon test-result --all --verbose
+
+# View the robot model/URDF in RViz
+display:
+	source install/setup.bash && ros2 launch bgr_description display.launch.py
 
 
