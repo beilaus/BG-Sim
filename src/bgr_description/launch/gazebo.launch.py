@@ -226,7 +226,7 @@ def generate_launch_description():
     #     output="screen",
     #     condition=UnlessCondition('true' if os.environ.get('GITHUB_ACTIONS') == 'true' else 'false') # Won't display in Git Actions
     # )
-
+    
     cone_service_node = Node(
         package="bgr_description",
         executable="cone_service.py",
@@ -249,6 +249,14 @@ def generate_launch_description():
         executable="noisy_sensor_publisher.py",
         output="screen",
         parameters=[{"use_sim_time": True}],
+    )
+    ekf_config = os.path.join(bgr_description, "config", "ekf_publisher.yaml")
+    ekf_publisher_node = Node(
+        package="bgr_description",
+        executable="ekf_publisher.py",
+        name="ekf_publisher",
+        output="screen",
+        parameters=[ekf_config, {"use_sim_time": True}],
     )
     sim_pedal_bridge_node = Node(
         package="bgr_description",
@@ -335,6 +343,7 @@ def generate_launch_description():
                 # car_wheel_node,                 # starts the car wheel publisher node (consolidated into sim_pedal_bridge)
                 # car_dashboard_node,             # starts the car dashboard GUI node (disabled for Foxglove)
                 noisy_sensor_node,              # starts the IMU and GPS simulation node
+                ekf_publisher_node,             # starts the ekf_publisher simulation node
                 sim_pedal_bridge_node,          # publishes vehicle/* topics (pedal_node mimic)
                 cone_service_node,              # starts the cone service node
                 visible_cones_node,             # starts the visible cones streaming node

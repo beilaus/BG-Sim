@@ -19,8 +19,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
 # Export typesupport runtime dependency
 ament_export_dependencies(rosidl_default_runtime)
 
-# Install description files (meshes, urdf, launch, rviz) and the tracks folder
-install(DIRECTORY meshes urdf launch rviz worlds tracks
+# Install description files (meshes, urdf, launch, rviz) and the tracks, config folders
+install(DIRECTORY meshes urdf launch rviz worlds tracks config
   DESTINATION share/${PROJECT_NAME}
 )
 
@@ -34,6 +34,7 @@ install(PROGRAMS
   cone_service.py
   visible_cones.py
   noisy_sensor_publisher.py
+  ekf_publisher.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
