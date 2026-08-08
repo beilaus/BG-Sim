@@ -32,7 +32,7 @@ from ament_index_python.packages import get_package_share_directory
 import launch_testing
 
 
-WHEELBASE = 2.0368
+WHEELBASE = 1.55
 TRACK = 1.3092
 WHEEL_STEER_LIMIT = 0.6
 

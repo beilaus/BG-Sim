@@ -9,7 +9,7 @@ class JoyArrayBridge(Node):
     def __init__(self):
         super().__init__('joy_array_bridge')
 
-        self.wheelbase = 2.0368
+        self.wheelbase = 1.55
         self.track = 1.3092
         self.steer_limit = 0.6
         self.max_center_steer = self._center_limit_from_wheel_limit()

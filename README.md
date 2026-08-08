@@ -12,22 +12,15 @@ Built on **ROS 2 Jazzy** and **Gazebo Sim (GZ)**, utilizing `ros2_control` for a
 ## 📸 Gallery & Demos
 
 ### Simulation Environment
-![Simulation View](/doc/Car1.png)
+![Simulation View](/doc/Car1New.png)
 
+### LiDAR Simulation
+![LiDAR View](/doc/LidarNew.png)
 
-### Driving Demo + LiDAR Sim
+### Foxglove Studio Integration & Driving Demo
+![Foxglove Interface](/doc/foxglove_img.png)
 
-
-https://github.com/user-attachments/assets/a613b591-cd07-49bc-b930-c8c4ba2a1f91
-
-
-
-### Driving Demo + Localization Sim
-
-https://github.com/user-attachments/assets/27b3cb61-808b-4af2-99aa-c85f0a2a9ecf
-
-
-
+<video src="doc/foxglove_demo.mp4" controls="controls" style="max-width: 100%;"></video>
 
 ---
 
@@ -35,9 +28,8 @@ https://github.com/user-attachments/assets/27b3cb61-808b-4af2-99aa-c85f0a2a9ecf
 
 * **Custom Ackermann Steering:** Realistic geometry with mimic joints for visualization.
 * **ROS 2 Control Integration:** Velocity and Position controllers for precise wheel command.
-* **Dynamic Tracks:** Load CSV based tracks (cones) directly into the simulation.
 * **Interactive Tools:**
-    * `car_dashboard.py`: Real-time vehicle telemetry.
+    * **Foxglove Studio / RViz:** Native support for real-time visualization of paths, metrics, and sensor data.
 * **Sensor Simulation:** Simulated Odometry, IMU (via Gazebo plugins), and Cameras.
 
 ---
@@ -64,22 +56,23 @@ sudo apt install -y \
     ros-jazzy-robot-localization \
     ros-jazzy-joy \
     ros-jazzy-joy-teleop \
-    ros-jazzy-tf-transformations
+    ros-jazzy-tf-transformations \
+    ros-jazzy-foxglove-bridge
 ```
 
 ### 3. Clone & Build
 Create a workspace and clone the repository:
 
 ```bash
-mkdir -p ~/bgr_ws/src
-cd ~/bgr_ws/src
-git clone https://github.com/shaharhalevi/bgr_simulator.git .
+mkdir -p ~/bgr-sim/src
+cd ~/bgr-sim/src
+git clone https://github.com/BGU-Racing/Simulator.git .
 ```
 
 Install python dependencies (if any) and build the workspace:
 
 ```bash
-cd ~/bgr_ws
+cd ~/bgr-sim
 rosdep install --from-paths src --ignore-src -r -y
 colcon build
 ```
@@ -88,42 +81,47 @@ colcon build
 
 ## 🏁 How to Run
 
-Open separate terminals for each step (or use functionality like Tmux/Terminator). Always source your workspace in every new terminal:
-
+### The Quick Way (Interactive Manager)
+We provide an interactive bash script to launch everything for you (Gazebo, Controllers, and Teleop nodes):
 ```bash
-source install/setup.bash
+make
+# or run directly: ./main-launch.sh
 ```
+This will prompt you for the track, headless mode, and control scheme without needing to open multiple terminals!
 
-### Step 1: Launch the Simulation
-This loads the track, the robot model (bgr_description), and the Gazebo environment.
-Open a new terminal and enter:
+### 📊 Visualization & Debugging
+**RViz:** To view the robot model visually with joints:
 ```bash
-source install/setup.bash && ros2 launch bgr_description gazebo.launch.py
+make display
 ```
-**Note on Worlds:** You can select different tracks by passing the `world_name` argument. Available worlds:
-* `Acceleration.world` (Default)
-* `Skidpad.world`
-* `TrainingMap.world`
-* `CompetitionMap1.world`, `CompetitionMap2.world`, `CompetitionMap3.world`
-* `CompetitionMapTestday1.world`, `CompetitionMapTestday2.world`, `CompetitionMapTestday3.world`
+**Foxglove Studio:** To view real-time telemetry, cone detections, and ROS 2 topics:
+1. Open Foxglove Studio on your computer.
+2. Open a new connection ➔ **Foxglove WebSocket**.
+3. Connect to `ws://localhost:8765`.
+4. Import your layout file to see the pre-configured dashboards.
 
-**Command to launch a specific world:**
+*(To start the bridge manually: `source install/setup.bash && ros2 run foxglove_bridge foxglove_bridge`)*
+
+### Make Commands Cheat Sheet
+* `make build` : Builds the colcon workspace.
+* `make clean` : Cleans `build/`, `install/`, and `log/` directories.
+* `make test`  : Runs the full integration test suite.
+* `make docker`: Launches the simulation inside Docker.
+
+---
+
+<details>
+<summary><b>Advanced: Manual Terminal Launch</b></summary>
+
+If you want to launch components manually (e.g., using **Tmux** or separate terminals), always run `source install/setup.bash` in each new terminal.
+
+**Step 1: Launch Gazebo**
 ```bash
-source install/setup.bash && ros2 launch bgr_description gazebo.launch.py world_name:=CompetitionMap1.world
+ros2 launch bgr_description gazebo.launch.py world_name:=Map1Opt.world headless:=False
 ```
+*(Available worlds: AccelerationOpt.world, SkidpadOpt.world, TrainingMapOpt.world, Map1Opt.world, Map2Opt.world, Map3Opt.world, MapTestday1Opt.world, MapTestday2Opt.world, MapTestday3Opt.world)*
 
-**Headless Mode:**
-If you want to run the simulation without the GUI (e.g., in Docker or on a server), use:
-```bash
-source install/setup.bash && ros2 launch bgr_description gazebo.launch.py headless:=True
-```
-
-
-**Tip:** To run both headless and world, combine both arguments above into the same line (with a space inbetween). Additionally, this also starts the car_dashboard automatically. 
-
-### Step 2: Activate Controllers
-Once the simulation is running, spawn the ros2_control managers:
-Open a new terminal and enter:
+**Step 2: Activate Controllers**
 ```bash
 source install/setup.bash && ros2 launch bgr_controller controller.launch.py
 ```
@@ -149,7 +147,7 @@ source install/setup.bash && ros2 run bgr_controller keyboard_teleop.py
 - **Q** to quit the teleop node
 - Ensure the terminal running the script has focus for keyboard input to work
 
----
+</details>
 
 ---
 
@@ -179,9 +177,7 @@ This package contains the Gazebo harmonic simulation environment for the BGRacin
 
 The simulator runs inside its own Docker container and is built on **ROS 2 Jazzy**. It relies on `ros_gz` packages to bridge Gazebo topics into standard ROS 2 messages (e.g., `sensor_msgs/LaserScan`, `nav_msgs/Odometry`, `sensor_msgs/JointState`).
 
-It also launches several custom GUI components:
-- `track_gui.py`: Visualizes the track and race progress.
-- `car_dashboard.py`: Displays speed, steering commands, and other telemetry.
+It natively integrates with **Foxglove Studio** and **RViz** for real-time telemetry, track visualization, and debugging.
 
 ---
 
@@ -292,8 +288,8 @@ Navigate to the root of the `BGR_Simulator` repository. You can run the simulato
 docker compose up --build
 ```
 
-#### Option B: Headless Gazebo (Python GUIs Only)
-Runs Gazebo headlessly (to save PC resources) but still renders your Python GUIs (track selector, speed dashboard).
+#### Option B: Headless Gazebo
+Runs Gazebo headlessly (to save system resources) while keeping all core simulation, controllers, and ROS 2 bridges active in the background.
 
 ```bash
 HEADLESS=True docker compose up --build

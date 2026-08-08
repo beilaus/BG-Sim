@@ -30,11 +30,11 @@ if(BUILD_TESTING)
 endif()
 
 install(PROGRAMS
-  sim_pedal_bridge.py
-  cone_service.py
-  visible_cones.py
-  noisy_sensor_publisher.py
-  ekf_publisher.py
+  nodes/sim_pedal_bridge.py
+  nodes/cone_service.py
+  nodes/visible_cones.py
+  nodes/noisy_sensor_publisher.py
+  nodes/ekf_publisher.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -9,7 +9,9 @@
 
   <!-- Track = left-right distance between wheel centers; Wheelbase = front-rear distance -->
   <xacro:property name="track"        value="1.3092"/>   
-  <xacro:property name="wheelbase"    value="2.0368"/>   
+  <xacro:property name="wheelbase"    value="1.55"/>   
+  <xacro:property name="front_axle_x" value="0.5316"/>   
+  <xacro:property name="rear_axle_x"  value="-1.0184"/>   
 
   <!-- Mass and steering limits -->
   <!-- Real measured total car mass is 283.6 kg. body_mass is the remaining
@@ -152,7 +154,7 @@
   <!-- === Joints === -->
   <!-- rear left -->
   <joint name="Wheel_rl_joint" type="continuous">
-    <origin xyz="${-wheelbase/2} ${ track/2} -${wheel_radius}" rpy="0 0 0"/>
+    <origin xyz="${rear_axle_x} ${ track/2} -${wheel_radius}" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child  link="Wheel_rl"/>
     <axis xyz="0 1 0"/>
@@ -162,7 +164,7 @@
 
   <!-- rear right -->
   <joint name="Wheel_rr_joint" type="continuous">
-    <origin xyz="${-wheelbase/2} ${-track/2} -${wheel_radius}" rpy="0 0 0"/>
+    <origin xyz="${rear_axle_x} ${-track/2} -${wheel_radius}" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child  link="Wheel_rr"/>
     <axis xyz="0 1 0"/>
@@ -172,7 +174,7 @@
 
   <!-- steering front left-->
   <joint name="Steering_fl_joint" type="revolute">
-    <origin xyz="${ wheelbase/2} ${ track/2} -${wheel_radius}" rpy="0 0 0"/>
+    <origin xyz="${front_axle_x} ${ track/2} -${wheel_radius}" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child  link="Steering_fl"/>
     <axis xyz="0 0 1"/>
@@ -192,7 +194,7 @@
 
   <!-- steering front right-->
   <joint name="Steering_fr_joint" type="revolute">
-    <origin xyz="${ wheelbase/2} ${-track/2} -${wheel_radius}" rpy="0 0 0"/>
+    <origin xyz="${front_axle_x} ${-track/2} -${wheel_radius}" rpy="0 0 0"/>
     <parent link="base_link"/>
     <child  link="Steering_fr"/>
     <axis xyz="0 0 1"/>

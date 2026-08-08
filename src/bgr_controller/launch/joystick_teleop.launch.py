@@ -30,8 +30,8 @@ def generate_launch_description():
     )
 
     joy_array_bridge = Node(
-            package='bgr_controller',      # או שם החבילה שבה שמתי את הסקריפט
-            executable='joy_array_bridge.py', # לפי ה-console_scripts
+            package='bgr_controller',      # Package name containing the script
+            executable='joy_array_bridge.py', # Executable name from console_scripts
             name='joy_array_bridge'
             
         )

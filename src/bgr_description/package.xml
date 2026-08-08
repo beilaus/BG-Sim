@@ -29,7 +29,7 @@
 
   <test_depend>launch_testing_ament_cmake</test_depend>
 
-  <!-- חובה לכל חבילה שמגדירה msg/srv -->
+  <!-- Required for any package that defines msg/srv -->
     <member_of_group>rosidl_interface_packages</member_of_group>
 
   <export>
