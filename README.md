@@ -7,6 +7,10 @@
 A high-fidelity simulation environment for the **BGRacing Formula Student Team**.
 Built on **ROS 2 Jazzy** and **Gazebo Sim (GZ)**, utilizing `ros2_control` for accurate vehicle dynamics and Ackermann steering.
 
+> [!TIP]
+> **Looking for a Deep Dive?**
+> For a detailed look at the internal node connections, mathematical formulas (Ackermann steering and OBB collisions), and launch gating loop architecture, see the [Simulator Architecture & Developer Guide](doc/simulator_guide.md).
+
 ---
 
 ## 📸 Gallery & Demos

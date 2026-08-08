@@ -56,17 +56,18 @@ def ackermann_angles(center_angle):
 # This runs once. Gazebo persists until all test classes complete.
 @pytest.mark.launch_test
 def generate_test_description():
+    
     headless = os.environ.get('HEADLESS', 'True' if 'DISPLAY' not in os.environ else 'False')
     
     model_path = os.path.join(get_package_share_directory('bgr_description'), 'urdf', 'bgr.urdf.xacro')
-    if os.environ.get('GITHUB_ACTIONS') == 'true' or os.environ.get('LOW_SENSOR_RATES') == 'true': # This is to drastically reduce the cpu load
-        model_path += ' lidar_update_rate:=2 front_cam_update_rate:=1'
+    if os.environ.get('GITHUB_ACTIONS') == 'true' or os.environ.get('LOW_SENSOR_RATES') == 'true':
+        model_path += ' lidar_update_rate:=2 front_cam_update_rate:=1' # This is to drastically reduce the cpu load
         
     gazebo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource([
             os.path.join(get_package_share_directory('bgr_description'), 'launch', 'gazebo.launch.py')
         ]),
-        launch_arguments={ 
+        launch_arguments={  # Default args
             'headless': headless,
             'world_name': 'SkidpadOpt.world',
             'model': model_path,

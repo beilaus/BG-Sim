@@ -26,7 +26,6 @@ from launch.actions import (
     IncludeLaunchDescription,
     SetEnvironmentVariable,
     ExecuteProcess,
-    TimerAction,
     RegisterEventHandler,
     LogInfo,
 )
@@ -37,7 +36,6 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch.substitutions import PythonExpression
 from launch.conditions import UnlessCondition
-from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
@@ -64,13 +62,16 @@ def generate_launch_description():
     # Set GZ_SIM_RESOURCE_PATH to find robot and track models.
     # We must explicitly prepend the current workspace's install and src directories
     # to avoid conflicts with older `bgr_ws` workspaces that might be sourced in .bashrc.
+    existing_resource_path = os.environ.get("GZ_SIM_RESOURCE_PATH", "")
+    new_paths = [os.path.dirname(bgr_description), fsa_models_path]
+    if existing_resource_path:
+        gazebo_resource_path_value = ":".join(new_paths) + ":" + existing_resource_path
+    else:
+        gazebo_resource_path_value = ":".join(new_paths)
+
     gazebo_resource_path = SetEnvironmentVariable(
         name="GZ_SIM_RESOURCE_PATH",
-        value=[
-            os.path.dirname(bgr_description),
-            ":",
-            fsa_models_path  
-        ]
+        value=gazebo_resource_path_value
     )
 
     model_arg = DeclareLaunchArgument(
@@ -87,7 +88,7 @@ def generate_launch_description():
     headless = LaunchConfiguration("headless")
 
     # Inserts the "-s" (server-only/headless) flag if headless=True.
-    # If headless=True, it runs without GUI.
+    # Runs without GUI if headless=True.
     gz_args = PythonExpression([
         '" -s -v 4 -r " + "', world_file_path, '" if "', LaunchConfiguration("headless"), '" in ["True", "true", "1"] else " -v 4 -r " + "', world_file_path, '"'
     ])
@@ -116,22 +117,12 @@ def generate_launch_description():
         launch_arguments=[("gz_args", gz_args)],
     )
 
-    # BRIDGE 1: SYSTEM CLOCK
-    # Only bridge /clock initially to keep startup overhead low.
-    gz_ros2_clock_bridge = Node(
-        package="ros_gz_bridge",
-        executable="parameter_bridge",
-        arguments=["/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock"],
-        output="screen",
-    )
-
-    # BRIDGE 2: VEHICLE TF + SENSORS
-    # Bridge the odometry plugin's Pose_V output onto /tf so Foxglove can place
-    # robot_description in the world frame.
-    gz_ros2_vehicle_bridge = Node(
+    # Bridges clock, vehicle TF, odometry, and all sensors from Gazebo to ROS2
+    gz_ros2_bridge = Node(
         package="ros_gz_bridge",
         executable="parameter_bridge",
         arguments=[
+            "/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock",
             "/model/bgr/pose@tf2_msgs/msg/TFMessage[gz.msgs.Pose_V",
             "/model/bgr/odometry@nav_msgs/msg/Odometry[gz.msgs.Odometry",
             "/joint_states@sensor_msgs/msg/JointState[gz.msgs.Model",
@@ -183,7 +174,6 @@ def generate_launch_description():
     # STAGE 3: VEHICLE SPAWN
     # Activates immediately upon Stage 2 completion.
     # Wraps the spawn command in a retry loop to prevent timeouts on slow hardware
-    # when loading heavy worlds (like CompetitionMap1.world).
     gz_spawn_entity = ExecuteProcess(
         cmd=['bash', '-c',
              'for i in $(seq 1 30); do '
@@ -204,28 +194,6 @@ def generate_launch_description():
     )
 
     # STAGE 4 NODES
-    # Originally all nodes fired at once. Now the car nodes fire up only after
-    # the previous stages completed, making sure the car physically exists.
-    car_state_node = Node(
-        package="bgr_description",
-        executable="car_state_publisher.py",
-        output="screen",
-        parameters=[{"use_sim_time": True}],
-    )
-    car_wheel_node = Node(
-        package="bgr_description",
-        executable="car_wheel_publisher.py",
-        output="screen",
-        parameters=[{"use_sim_time": True}],
-    )
-
-    # #############Redundant due to foxglove data presentation being superior#############
-    # car_dashboard_node = Node(
-    #     package="bgr_description",
-    #     executable="car_dashboard.py",
-    #     output="screen",
-    #     condition=UnlessCondition('true' if os.environ.get('GITHUB_ACTIONS') == 'true' else 'false') # Won't display in Git Actions
-    # )
     
     cone_service_node = Node(
         package="bgr_description",
@@ -271,13 +239,7 @@ def generate_launch_description():
         arguments=["--x", "0", "--y", "0", "--z", "0", "--roll", "0", "--pitch", "0", "--yaw", "0", "--frame-id", "lidar_link", "--child-frame-id", "bgr/base_footprint/lidar"],
         output="screen"
     )
-    # Gazebo's OdometryPublisher emits TF as world -> base_footprint, so the only
-    # TF root is "world". Planning/control, however, publish the path, look-ahead
-    # point and all debug markers in the "odom" frame. Without a world -> odom
-    # link that frame is orphaned: Foxglove can't place the robot when the display
-    # frame is "odom", and it silently drops every odom-frame path/marker topic.
-    # Ground-truth odometry is world-relative, so world and odom coincide here:
-    # publish an identity transform to graft "odom" onto the tree.
+    # Publish an identity transform from 'world' to 'odom' so Foxglove and planning nodes can resolve the odom frame.
     world_to_odom_tf_node = Node(
         package="tf2_ros",
         executable="static_transform_publisher",
@@ -305,11 +267,11 @@ def generate_launch_description():
              'echo "[GUI TRACKER] Successfully locked onto the vehicle!" && break; '
              'sleep 1; done'],
         output='screen',
-        condition=UnlessCondition(headless) # In headless mode this is irrelevant
+        condition=UnlessCondition(headless)
     )
 
     # EVENT HANDLERS — Chains the stages together
-    # Each RegisterEventHandler watches for it's designated process to exit and
+    # Each RegisterEventHandler watches for the designated process to exit and
     # then executes the next step.
 
     # Stage 1 → Stage 2: once /clock >= 0.1s, start checking for GUI.
@@ -320,13 +282,12 @@ def generate_launch_description():
         )
     )
 
-    # Stage 2 → Stage 3: once GUI is ready (or skipped), spawn vehicle and sensor bridge.
+    # Stage 2 → Stage 3: once GUI is ready (or skipped), spawn vehicle.
     stage2_to_stage3 = RegisterEventHandler(
         OnProcessExit(
             target_action=gui_ready_gate,
             on_exit=[
                 LogInfo(msg='[STAGE 3 START] Spawning vehicle and monitoring odometry...'),
-                gz_ros2_vehicle_bridge,
                 gz_spawn_entity,
                 stage3_gate,
             ]
@@ -339,9 +300,6 @@ def generate_launch_description():
             target_action=stage3_gate,
             on_exit=[
                 LogInfo(msg='[STAGE 4 START] Vehicle is responsive. Launching tooling...'),
-                # car_state_node,                 # starts the car state publisher node (consolidated into sim_pedal_bridge)
-                # car_wheel_node,                 # starts the car wheel publisher node (consolidated into sim_pedal_bridge)
-                # car_dashboard_node,             # starts the car dashboard GUI node (disabled for Foxglove)
                 noisy_sensor_node,              # starts the IMU and GPS simulation node
                 ekf_publisher_node,             # starts the ekf_publisher simulation node
                 sim_pedal_bridge_node,          # publishes vehicle/* topics (pedal_node mimic)
@@ -356,7 +314,6 @@ def generate_launch_description():
     )
 
     # LAUNCH DESCRIPTION
-    # We only start the core infrastructure immediately. Everything else is triggered by events.
     return LaunchDescription([
         headless_arg,               # toggles headless mode
         world_arg,                  # selects the world file
@@ -364,7 +321,7 @@ def generate_launch_description():
         gazebo_resource_path,       # tells GZ where to find assets
         robot_state_publisher_node, # starts robot_state_publisher
         gazebo,                     # starts the simulator
-        gz_ros2_clock_bridge,       # bridges /clock ONLY
+        gz_ros2_bridge,             # bridges clock and vehicle topics
         stage1_gate,                # starts immediately, watches for /clock
         stage1_to_stage2,           # chains Stage 1 → Stage 2
         stage2_to_stage3,           # chains Stage 2 → Stage 3

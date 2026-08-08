@@ -40,7 +40,7 @@ class VisibleConesNode(Node):
         # 1. Parameters (matching URDF body size and offset)
         self.declare_parameter('world_name', 'Map1Opt')
         self.declare_parameter('car_length', 3.14)
-        self.declare_parameter('car_width', 1.43)
+        self.declare_parameter('car_width', 1.606)
         self.declare_parameter('car_x_offset', 0.074)
         self.declare_parameter('cone_radius', 0.115)
 

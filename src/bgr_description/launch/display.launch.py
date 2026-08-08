@@ -9,6 +9,9 @@ What this file does:
 """
 
 import os
+# Force localhost discovery loopback to avoid network crosstalk
+os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
+
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
@@ -35,7 +38,7 @@ def generate_launch_description():
         Command(["xacro ", LaunchConfiguration("model")]), value_type=str
     )
 
-     # Publishes TF tree and the 'robot_description' param so RViz can visualize the robot.
+    # Publishes TF tree and the 'robot_description' param so RViz can visualize the robot.
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
@@ -56,7 +59,7 @@ def generate_launch_description():
         arguments=["-d", os.path.join(bgr_description_dir, "rviz", "display.rviz")],
     )
 
-     # Return everything to be launched.
+    # Return everything to be launched.
     return LaunchDescription(
         [
             model_arg,                          # allows overriding the Xacro path
