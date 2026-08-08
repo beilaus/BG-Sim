@@ -205,13 +205,15 @@ class SimPedalBridge(Node):
 
             def vel(joint: str) -> float:
                 try:
-                    return float(vel_list[name_list.index(joint)])
+                    idx = name_list.index(joint)
+                    return float(vel_list[idx]) if idx < len(vel_list) else 0.0
                 except ValueError:
                     return 0.0
 
             def pos(joint: str) -> float:
                 try:
-                    return float(pos_list[name_list.index(joint)])
+                    idx = name_list.index(joint)
+                    return float(pos_list[idx]) if idx < len(pos_list) else 0.0
                 except ValueError:
                     return 0.0
 

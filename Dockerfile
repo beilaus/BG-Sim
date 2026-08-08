@@ -35,8 +35,8 @@ WORKDIR /ros2_ws
 # Copy the entire BGR_Simulator repository into the workspace src folder
 COPY . /ros2_ws/src/bgr_simulator
 
-# Convert all copied files to Unix line endings
-RUN find /ros2_ws/src/bgr_simulator -type f -exec dos2unix {} +
+# Convert all copied source and configuration files to Unix line endings
+RUN find /ros2_ws/src/bgr_simulator -type f \( -name "*.py" -o -name "*.sh" -o -name "*.yaml" -o -name "*.yml" -o -name "*.xacro" -o -name "*.xml" -o -name "*.txt" -o -name "*.msg" -o -name "*.srv" -o -name "makefile" -o -name "Makefile" \) -exec dos2unix {} +
 
 # Install and initialize rosdep
 RUN apt-get update && rosdep init || true \
