@@ -107,10 +107,12 @@ make display
 *(To start the bridge manually: `source install/setup.bash && ros2 run foxglove_bridge foxglove_bridge`)*
 
 ### Make Commands Cheat Sheet
-* `make build` : Builds the colcon workspace.
-* `make clean` : Cleans `build/`, `install/`, and `log/` directories.
-* `make test`  : Runs the full integration test suite.
-* `make docker`: Launches the simulation inside Docker.
+* `make build`  : Builds the colcon workspace.
+* `make clean`  : Cleans `build/`, `install/`, and `log/` directories.
+* `make test`   : Runs the full integration test suite.
+* `make display`: Previews the vehicle URDF links and joints in RViz 2.
+* `make kill`   : Forcefully terminates all ROS 2, Gazebo, and RViz background processes.
+* `make docker` : Launches the simulation inside Docker.
 
 ---
 

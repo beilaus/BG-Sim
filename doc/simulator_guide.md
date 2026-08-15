@@ -496,6 +496,7 @@ This script handles cleanup, checks if a build is necessary based on git commit 
 | `make docker` | Launches the simulator inside a Docker container. |
 | `make reset_position` | Resets vehicle pose back to the starting line. |
 | `make display` | Previews the vehicle URDF links and joints in RViz 2. |
+| `make kill` | Forcefully terminates all ROS 2, Gazebo, and RViz background daemons. |
 | `make gz WORLD:=Map1Opt.world HEADLESS:=false` | Launches Gazebo directly with custom world parameters. |
 
 > [!WARNING]

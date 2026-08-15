@@ -18,3 +18,4 @@ __pycache__/
 .env
 output_result.png
 sim-logs/
+.agents/
