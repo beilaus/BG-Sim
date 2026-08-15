@@ -51,4 +51,4 @@ RUN /bin/bash -c "source /opt/ros/jazzy/setup.bash && colcon build"
 WORKDIR /ros2_ws
 
 # Run the default docker launch manager script
-CMD ["bash", "-c", "cd src/bgr_simulator && ./docker-launch.sh"]
+CMD ["bash", "-c", "cd src/bgr_simulator && ./scripts/docker-launch.sh"]

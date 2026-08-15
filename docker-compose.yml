@@ -24,6 +24,13 @@ services:
     ipc: host # Fixes ROS 2 topic payload visibility outside docker
     devices:
       - /dev/dri:/dev/dri # Enables the integrated graphics of the cpu to be used (in case a dedicated gpu is not available)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     environment:
       - ROS_DOMAIN_ID=0
       - ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
@@ -38,6 +45,7 @@ services:
       - MODE=${MODE:-sim}
     volumes:
       - ./src:/ros2_ws/src/bgr_simulator/src:rw
+      - ./scripts:/ros2_ws/src/bgr_simulator/scripts:rw
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
       - ${XAUTHORITY:-/run/user/1000/gdm/Xauthority}:/tmp/.docker.xauth:ro
-    command: ./docker-launch.sh
+    command: ./scripts/docker-launch.sh

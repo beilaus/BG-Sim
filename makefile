@@ -4,11 +4,12 @@ SHELL := /bin/bash
 
 # Run the interactive simulation launch manager
 all:
-	./main-launch.sh
+	./scripts/main-launch.sh
 
 # Run the interactive simulation launch manager inside Docker
 docker:
-	docker compose up
+	-@docker rm -f bgr_simulator 2>/dev/null || true
+	docker compose up --build
 
 clean:
 	rm -rf build/ install/ log/
