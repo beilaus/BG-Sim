@@ -24,7 +24,7 @@ Built on **ROS 2 Jazzy** and **Gazebo Sim (GZ)**, utilizing `ros2_control` for a
 ### Foxglove Studio Integration & Driving Demo
 ![Foxglove Interface](/doc/foxglove_img.png)
 
-<video src="doc/foxglove_demo.mp4" controls="controls" style="max-width: 100%;"></video>
+https://github.com/user-attachments/assets/d303405b-bfd3-4995-a926-88c22546f410
 
 ---
 
@@ -157,15 +157,12 @@ source install/setup.bash && ros2 run bgr_controller keyboard_teleop.py
 
 ## 🔧 Troubleshooting
 
-**Robot not moving?** Ensure you ran Step 2 (Controllers). The robot won't respond to commands if the controllers aren't spawned.
+* **Robot Not Moving?** Ensure the `ros2_control` controllers are active (`joint_state_broadcaster`, `forward_velocity_controller`, `forward_position_controller`). Check status with `ros2 control list_controllers`. When using `make` or `./main-launch.sh`, controllers are spawned automatically.
+* **Missing Models or Textures?** The launch pipeline automatically sets `GZ_SIM_RESOURCE_PATH`. If running custom scripts outside the workspace, verify package paths: `source install/setup.bash`.
+* **Gazebo Performance / VM Latency?** Ensure "Accelerate 3D Graphics" is enabled in your VM settings, or run in headless mode: `make gz HEADLESS:=true` / set `export LIBGL_ALWAYS_SOFTWARE=1`.
 
-**Missing Models?** Ensure the environment variable `GZ_SIM_RESOURCE_PATH` is set correctly. The launch file handles this, but if you moved folders manually, check `gazebo.launch.py`.
-
-**Gazebo crashes on VM?** Ensure "Accelerate 3D Graphics" is enabled in your VM settings, or try running with `LIBGL_ALWAYS_SOFTWARE=1` if you lack a GPU.
-
-
-> [!IMPORTANT]
-> **Graceful Shutdown:** To ensure all nodes and the simulation state are saved/closed correctly, always shut down your terminals in the **reverse order** they were opened (LIFO/Stack order). Close Step 3 (Teleop), then Step 2 (Controllers), and finally Step 1 (Gazebo).
+> [!TIP]
+> **Graceful Shutdown:** Stopping the interactive launcher (`./main-launch.sh` or `make`) with `Ctrl+C` automatically terminates all background controllers, ROS 2 bridges, and Gazebo processes in reverse-launch order. If processes hang, run `make clean` to force clean leftover daemons.
 
 ---
 
@@ -278,137 +275,134 @@ Since the simulator relies heavily on GUI applications, ensure your host machine
 
 ---
 
-## 🏎️ Running the Simulator (Standalone)
+## 🏎️ Running the Simulator in Docker
 
-If you wish to test or drive the simulator manually without launching the `perception` and `localization` containers, follow these instructions.
+You can run the simulator inside Docker using `make docker` or `docker compose`. The container automatically invokes `docker-launch.sh` to build and source the workspace.
 
-### Build and Launch
+### Recommended Shortcut
 
-Navigate to the root of the `BGR_Simulator` repository. You can run the simulator in two modes: **Headed** (with Gazebo GUI) or **Headless** (background physics and logic only, for lower PC resource usage).
+```bash
+make docker
+```
+*(This automatically configures host X11 display permissions and boots the simulator container).*
 
-#### Option A: Headed Mode (With GUI)
+### Direct `docker compose` Configurations
 
+You can customize the container execution using environment variable overrides (`HEADLESS`, `WORLD`, `MODE`):
+
+#### 1. Headed Mode with Gazebo GUI (Default)
 ```bash
 docker compose up --build
 ```
 
-#### Option B: Headless Gazebo
-Runs Gazebo headlessly (to save system resources) while keeping all core simulation, controllers, and ROS 2 bridges active in the background.
-
+#### 2. Headless Mode (Resource-Optimized for VMs / CI)
+Runs physics and logic headlessly while keeping ROS 2 topics and Foxglove bridges active:
 ```bash
 HEADLESS=True docker compose up --build
 ```
 
+#### 3. Custom World Selection
+Specify any world file from `src/bgr_description/worlds/`:
+```bash
+WORLD=SkidpadOpt.world docker compose up --build
+```
+*(Available worlds: `Map1Opt.world`, `Map2Opt.world`, `Map3Opt.world`, `SkidpadOpt.world`, `AccelerationOpt.world`, `TrainingMapOpt.world`, `MapTestday1Opt.world`, `MapTestday2Opt.world`, `MapTestday3Opt.world`)*
+
+#### 4. Keyboard Teleop Mode Inside Docker
+Launch interactive keyboard controls directly inside the container:
+```bash
+MODE=keyboard HEADLESS=False docker compose up --build
+```
+
 > [!TIP]
-> After the first build, you can omit `--build` from subsequent runs to start faster.
+> After the initial build completes, you can omit `--build` from subsequent runs to launch faster.
 
 > [!WARNING]
 > **Windows/Git Users (Line Endings Bug):** 
-> If you edit Python files on Windows, your editor might save them with Windows line endings (`CRLF`). When ROS 2 tries to run these scripts inside the Linux container, you will get a fatal crash like `python3\r: No such file or directory`. 
+> If you edit Python/Bash files on Windows, your editor might save them with Windows line endings (`CRLF`). When ROS 2 tries to run these scripts inside the Linux container, you will get a fatal crash like `python3\r: No such file or directory`. 
 > 
-> **To fix**: Ensure your code editor (e.g. VS Code) is set to save Python/Bash files as **`LF`** (Linux format), not `CRLF`. If a file crashes due to this, open it, change it to `LF`, save it, and then explicitly run the `docker exec ... colcon build` command again to update the ROS 2 cache.
+> **Fix**: Ensure your code editor (e.g. VS Code) is set to save files as **`LF`** (Linux format), not `CRLF`.
 
-### 🔄 When to Rebuild the ROS 2 Workspace?
-You must manually rebuild the ROS 2 cache inside the running container after making changes to the source code.
+---
 
-You need to rebuild if you:
-*   Modify any Python files.
-*   Add a **new** Python file or delete an existing one.
-*   Modify `setup.py`, `CMakeLists.txt`, or `package.xml`.
-*   Modify any `C++` source code.
-*   Modify `.launch.py` files.
-*   Change Python line endings (`CRLF` -> `LF`) to fix crash bugs.
+### 🔄 Workspace Rebuilding Inside Docker
 
-**How to rebuild without restarting Docker:**
-Open a new terminal on your host, execute into the running simulator, and run `colcon build`:
+If you edit source files while the container is running, rebuild the workspace without restarting Docker:
 ```bash
 docker exec -it bgr_simulator bash -c "source /opt/ros/jazzy/setup.bash && colcon build"
 ```
 
-### 🖥️ Exploring the Container Manually (Optional)
-If you want to manually poke around the files or just echo raw ROS 2 topics, you can open a new terminal on your host machine and drop directly into the container's shell:
+### 🖥️ Interactive Shell Inside Container
+To inspect ROS 2 topics (`ros2 topic list`) or call services inside the running container:
 ```bash
 docker exec -it bgr_simulator bash
 source /opt/ros/jazzy/setup.bash
-source /ros2_ws/install/setup.bash
+source install/setup.bash
 ```
-
-**Docker Compose (for running multiple services together):**
-
-Refer to the main `README.md` for instructions on running the simulator as part of the full autonomy stack.
 
 ---
 
-## Manual Control (Teleop)
+## 🎮 Manual Control (Teleop)
 
 You can manually drive the car around the track to test sensors and vehicle dynamics.
 
-> [!IMPORTANT]
-> The commands below are **all-in-one** convenience scripts designed to be pasted entirely into a **fresh Windows/Host terminal**. 
-> Do **NOT** paste these if you are already inside the container's `root@...:/ros2_ws#` bash shell, or they will crash!
-> Because these scripts run continuously, **you must open a separate, new Host terminal tab for each command block below**. 
-
-**Terminal 1 (Controllers):** Spawns the joint state broadcaster, velocity controller, and steering position controller.
+### Interactive Launcher (Recommended)
+Simply run the interactive launch manager:
 ```bash
-docker exec -it bgr_simulator bash -c "source /opt/ros/jazzy/setup.bash && source /ros2_ws/install/setup.bash && ros2 launch bgr_controller controller.launch.py"
+make
+# or run directly: ./main-launch.sh
 ```
+Follow the on-screen prompts to select your preferred world, GUI settings, and driving controls (Keyboard or External).
 
-> [!NOTE]
-> Wait for the controller spawners to finish (you'll see `[INFO] ... Successfully loaded controller ...` messages) before launching the bridge in Terminal 2.
+### Direct Control Scripts
 
-**Terminal 2 (Bridge):** Starts the `joy_array_bridge` — translates high-level speed/steer topics into joint-controller array commands.
-```bash
-docker exec -it bgr_simulator bash -c "source /opt/ros/jazzy/setup.bash && source /ros2_ws/install/setup.bash && ros2 run bgr_controller joy_array_bridge.py"
-```
+* **Keyboard Driving Mode:**
+  ```bash
+  ./scripts/keyboard_launch.sh
+  ```
+  *(Keep your terminal focused to send `w, a, s, d, x, q` driving commands).*
 
-**Terminal 3 (Keyboard Launch):** Launches the keyboard controller.
-```bash
-docker exec -it bgr_simulator bash -c "source /opt/ros/jazzy/setup.bash && source /ros2_ws/install/setup.bash && ros2 launch bgr_controller keyboard_teleop.launch.py"
-```
+* **External Autonomy Mode (Background Simulator):**
+  ```bash
+  ./scripts/sim_launch.sh
+  ```
+  *(Launches Gazebo and ROS 2 controllers in the background, keeping standard topics open for external planners).*
 
-**Terminal 4 (Keyboard Input):** Launches the interactive keyboard script. *(Keep this terminal focused to capture your `w, a, s, d, x, q` keystrokes)*
-```bash
-docker exec -it bgr_simulator bash -c "source /opt/ros/jazzy/setup.bash && source /ros2_ws/install/setup.bash && ros2 run bgr_controller keyboard_teleop.py"
-```
+---
 
-## Topics Exposed
+## 📡 Topics & Services Exposed
 
-The simulator bridges the following key Gazebo topics to standard ROS 2 topics:
+### Key Telemetry & Sensor Topics
 
-*   `/scan/points` (`sensor_msgs/PointCloud2`): Pointcloud data from the onboard LiDAR.
-    *   *To securely view the LiDAR data stream without freezing your terminal with numbers, use the `--no-arr` filter:*
-        `ros2 topic echo /scan/points --no-arr`
-    *   **Understanding the Output**: The `--no-arr` flag prevents ROS 2 from printing the massive list of point coordinates (which is nearly 3 million bytes of `data` per frame!). Instead, you'll see the core metadata of the LiDAR stream:
-        *   `header.frame_id`: `bgr/base_footprint/lidar` (the sensor's frame of reference).
-        *   `height` & `width`: The resolution of the scan (e.g., 256 vertical channels by 360 horizontal points).
-        *   `point_step` & `row_step`: Byte sizes defining how the raw data array is laid out in memory.
-*   `/imu` (`sensor_msgs/Imu`): Inertial Measurement Unit data (orientation, angular velocity, and linear acceleration).
-    *   *To view the real-time IMU data stream, open a fresh terminal inside the container and run:*
-        `ros2 topic echo /imu`
+* **`/lidar/raw`** (`sensor_msgs/PointCloud2`): Pointcloud data from the 3D LiDAR.
+  * View metadata without flooding terminal output: `ros2 topic echo /lidar/raw --no-arr`
+* **`/imu`** (`sensor_msgs/Imu`): Linear acceleration and angular velocity streams.
+* **`/gps/fix`** (`sensor_msgs/NavSatFix`): Satellite geolocation coordinates.
+* **`/front_cam`** (`sensor_msgs/Image`): Forward RGB camera image stream.
+* **`/visible_cones`** (`bgr_description/ConeArray`): Cones detected within the 30m forward field-of-view frustum.
+* **`/collided_cones`** (`bgr_description/ConeArray`): Real-time 20 Hz cone collision notifications.
+* **`vehicle/*`** (`vehicle/status`, `vehicle/odom`, `vehicle/wheel_speeds`, `vehicle/steering_angle`): Standardized Formula Student vehicle telemetry.
 
+### Services Exposed
 
-## Services Exposed
+* **Getting Track / Cone Poses (`/get_track`):**
+  Retrieve ground-truth cone coordinates for any track:
+  ```bash
+  ros2 service call /get_track bgr_description/srv/GetTrack "{track_name: 'SkidpadOpt.world'}"
+  ```
 
-**Getting Track / Cone Poses:**
-To retrieve the ground-truth poses of all cones for a specific track, you can call the `/get_track` service. 
+---
 
-For example, to get the cone positions for the `Acceleration` track, run the following command in a fresh terminal (make sure to be inside the container environment):
-```bash
-ros2 service call /get_track bgr_description/srv/GetTrack "{track_name: 'Acceleration'}"
-```
-This will return an array of `Cone` messages containing the `(x, y)` coordinates and `color` of each cone.
+## 🔧 Troubleshooting & FAQ
 
-**Missing Models?** Ensure the environment variable is set correctly. The launch file handles this, but if you moved folders manually, check `gazebo.launch.py`.
-
-
-**Vehicle doesn't spawn or is invisible in GUI?** 
-1. Sometimes Gazebo takes longer than expected to load, causing a race condition where the vehicle spawns before the world is ready. The `gazebo.launch.py` now includes a 10-second delay for spawning to prevent this.
-2. If it still happens, it may be due to "zombie" background processes. Kill them and try again:
-   ```bash
-   pkill -9 -f "gz sim"
-   pkill -9 -f "ros_gz"
-   pkill -9 -f "robot_state_publisher"
-   killall -9 gz ros2 rviz2 ruby
-   ```
+* **Robot Not Moving?** Ensure controllers are fully active (`joint_state_broadcaster`, `forward_velocity_controller`, `forward_position_controller`). Check status with: `ros2 control list_controllers`.
+* **Gazebo Performance / VM Latency?** Run the simulator in headless mode: `make gz HEADLESS:=true` or export `export LIBGL_ALWAYS_SOFTWARE=1`.
+* **Leftover Background Processes?** If a run is interrupted unexpectedly, clean up background daemons with:
+  ```bash
+  make clean
+  # or manually:
+  killall -9 gz-sim-server gz-sim-gui ros2 rviz2 parameter_bridge 2>/dev/null || true
+  ```
+* **Detailed Architecture Manual:** For mathematical models, EKF noise specifications, and test suite details, see [doc/simulator_guide.md](doc/simulator_guide.md).
 
 ---
