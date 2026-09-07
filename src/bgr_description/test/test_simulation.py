@@ -19,7 +19,7 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image, Imu, PointCloud2, JointState, NavSatFix
 from nav_msgs.msg import Odometry
 from rosgraph_msgs.msg import Clock
-from std_msgs.msg import Float32, Float64MultiArray
+from std_msgs.msg import Float32, Float64, Float64MultiArray
 from geometry_msgs.msg import TwistWithCovarianceStamped
 from bgr_description.msg import ConeArray
 from fs_msgs.msg import VehicleStatus
@@ -339,9 +339,110 @@ class BaseTestFixture(unittest.TestCase):
         self.node.get_logger().info(
             f'📦 [DIAGNOSTIC] vehicle/steering_angle OK. angle={steer_msg.data:.2f}°')
 
-    def test_11_car_path_tracking_and_collisions(self):
-        """Verification Phase 11: Car Path Tracking and Cone Collisions"""
-        self.node.get_logger().info('--- Verification Phase 11: Path Tracking & Cone Collisions ---')
+    def test_11_ekf_topics_active(self):
+        """Verification Phase 11: EKF Publisher Topics (datalogger_noisy & mcu_noisy)"""
+        self.node.get_logger().info('--- Verification Phase 11: EKF Publisher ---')
+
+        # /robot/datalogger_noisy: [abs_speed, pos_x, pos_y, pos_z, acc_x, acc_y, acc_z, roll_rate, pitch_rate, yaw_rate]
+        dl_msg = self.wait_for_topic(Float64MultiArray, '/robot/datalogger_noisy', timeout=60.0)
+        self.assertIsNotNone(dl_msg, "Failed: No Float64MultiArray data on /robot/datalogger_noisy")
+        self.assertEqual(len(dl_msg.data), 10,
+                         f"Failed: /robot/datalogger_noisy has {len(dl_msg.data)} elements, expected 10")
+        self.assertTrue(all(not math.isnan(x) for x in dl_msg.data),
+                        "Failed: /robot/datalogger_noisy contains NaN values!")
+        self.node.get_logger().info(
+            f'📦 [DIAGNOSTIC] /robot/datalogger_noisy OK. '
+            f'abs_speed={dl_msg.data[0]:.3f} m/s, pos=({dl_msg.data[1]:.2f}, {dl_msg.data[2]:.2f})')
+
+        # /robot/mcu_noisy: [steering_angle, rpm_fl, rpm_fr, rpm_rl, rpm_rr]
+        mcu_msg = self.wait_for_topic(Float64MultiArray, '/robot/mcu_noisy', timeout=60.0)
+        self.assertIsNotNone(mcu_msg, "Failed: No Float64MultiArray data on /robot/mcu_noisy")
+        self.assertEqual(len(mcu_msg.data), 5,
+                         f"Failed: /robot/mcu_noisy has {len(mcu_msg.data)} elements, expected 5")
+        self.assertTrue(all(not math.isnan(x) for x in mcu_msg.data),
+                        "Failed: /robot/mcu_noisy contains NaN values!")
+        self.node.get_logger().info(
+            f'📦 [DIAGNOSTIC] /robot/mcu_noisy OK. '
+            f'steering={mcu_msg.data[0]:.4f} rad, RPMs=[{mcu_msg.data[1]:.1f}, {mcu_msg.data[2]:.1f}, '
+            f'{mcu_msg.data[3]:.1f}, {mcu_msg.data[4]:.1f}]')
+
+    def test_12_stationary_sanity(self):
+        """Verification Phase 12: Vehicle Stationary at Spawn"""
+        self.node.get_logger().info('--- Verification Phase 12: Stationary Sanity Check ---')
+
+        # Check vehicle/odom shows near-zero velocity
+        odom_msg = self.wait_for_topic(TwistWithCovarianceStamped, 'vehicle/odom', timeout=30.0)
+        self.assertIsNotNone(odom_msg, "Failed: No TwistWithCovarianceStamped on vehicle/odom")
+        speed = abs(odom_msg.twist.twist.linear.x)
+        self.assertLess(speed, 0.5,
+                        f"Failed: Vehicle not stationary at spawn! vehicle/odom linear.x = {speed:.3f} m/s")
+        self.node.get_logger().info(f'📦 [DIAGNOSTIC] Stationary check: vehicle/odom linear.x = {speed:.4f} m/s ✅')
+
+        # Check vehicle/wheel_speeds shows near-zero wheel velocities
+        wheels_msg = self.wait_for_topic(JointState, 'vehicle/wheel_speeds', timeout=30.0)
+        self.assertIsNotNone(wheels_msg, "Failed: No JointState on vehicle/wheel_speeds")
+        for i, vel in enumerate(wheels_msg.velocity):
+            self.assertLess(abs(vel), 0.5,
+                            f"Failed: Wheel {wheels_msg.name[i]} not stationary! velocity = {vel:.3f} m/s")
+        self.node.get_logger().info(
+            f'📦 [DIAGNOSTIC] Stationary check: wheel speeds = '
+            f'[{", ".join(f"{v:.4f}" for v in wheels_msg.velocity)}] m/s ✅')
+
+    def test_13_topic_publish_rates(self):
+        """Verification Phase 13: Topic Publish Rate Validation"""
+        self.node.get_logger().info('--- Verification Phase 13: Topic Publish Rates ---')
+
+        topics_to_check = [
+            ('vehicle/odom', TwistWithCovarianceStamped, 50.0, 20.0),
+            ('/robot/full_state', Float64MultiArray, 50.0, 20.0),
+            ('/robot/datalogger_noisy', Float64MultiArray, 50.0, 20.0),
+        ]
+
+        for topic_name, topic_type, expected_hz, tolerance_hz in topics_to_check:
+            msg_timestamps = []
+
+            def make_callback(timestamps):
+                def cb(msg):
+                    timestamps.append(time.monotonic())
+                return cb
+
+            sub = self.node.create_subscription(
+                topic_type, topic_name, make_callback(msg_timestamps), qos_profile_sensor_data)
+
+            # Collect messages for 3 seconds of sim time
+            start_sim = self.node.get_clock().now()
+            start_real = time.time()
+            window_s = 3.0
+            while True:
+                rclpy.spin_once(self.node, timeout_sec=0.01)
+                elapsed_sim = (self.node.get_clock().now() - start_sim).nanoseconds / 1e9
+                elapsed_real = time.time() - start_real
+                if elapsed_sim >= window_s or elapsed_real >= window_s * 3:
+                    break
+
+            self.node.destroy_subscription(sub)
+            actual_elapsed = (self.node.get_clock().now() - start_sim).nanoseconds / 1e9
+
+            if actual_elapsed > 0.1:
+                measured_hz = len(msg_timestamps) / actual_elapsed
+            else:
+                measured_hz = 0.0
+
+            min_hz = expected_hz - tolerance_hz
+            max_hz = expected_hz + tolerance_hz * 2
+
+            self.node.get_logger().info(
+                f'📦 [DIAGNOSTIC] {topic_name}: {measured_hz:.1f} Hz '
+                f'(expected ~{expected_hz:.0f} Hz, received {len(msg_timestamps)} msgs in {actual_elapsed:.2f}s)')
+
+            self.assertGreater(measured_hz, min_hz,
+                f"Failed: {topic_name} rate {measured_hz:.1f} Hz is below minimum {min_hz:.0f} Hz")
+            self.assertLess(measured_hz, max_hz,
+                f"Failed: {topic_name} rate {measured_hz:.1f} Hz is above maximum {max_hz:.0f} Hz")
+
+    def test_14_car_path_tracking_and_collisions(self):
+        """Verification Phase 14: Car Path Tracking, Cone Collisions, and Ackermann Verification"""
+        self.node.get_logger().info('--- Verification Phase 14: Path Tracking & Cone Collisions ---')
         
         # Publishers to controllers
         pub_wheels = self.node.create_publisher(Float64MultiArray, '/forward_velocity_controller/commands', 10)
@@ -350,6 +451,9 @@ class BaseTestFixture(unittest.TestCase):
         # Track path and collision history
         trajectory = []
         hit_cones = []
+        collision_count_values = []
+        circle_steering_samples = []
+        latest_joint_state = [None]
         
         def odom_callback(msg):
             pos = msg.pose.pose.position
@@ -359,9 +463,17 @@ class BaseTestFixture(unittest.TestCase):
             for cone in msg.cones:
                 if cone.id not in [c.id for c in hit_cones]:
                     hit_cones.append(cone)
+
+        def collision_count_callback(msg):
+            collision_count_values.append(msg.data)
+
+        def joint_state_callback(msg):
+            latest_joint_state[0] = msg
                     
         sub_odom = self.node.create_subscription(Odometry, '/model/bgr/odometry', odom_callback, qos_profile_sensor_data)
         sub_collided = self.node.create_subscription(ConeArray, '/collided_cones', collided_callback, qos_profile_sensor_data)
+        sub_collision_count = self.node.create_subscription(Float64, '/collision/count', collision_count_callback, qos_profile_sensor_data)
+        sub_joints = self.node.create_subscription(JointState, '/joint_states', joint_state_callback, qos_profile_sensor_data)
         
         self.node.get_logger().info('🏎️  Executing steering path sequence...')
         
@@ -435,6 +547,16 @@ class BaseTestFixture(unittest.TestCase):
             elif current_state == STATE_CIRCLE:
                 speed = 8.0
                 steer = -0.28  # Right circle steering angle (concentric with Skidpad centerline)
+                # Collect steering joint positions for Ackermann verification
+                js = latest_joint_state[0]
+                if js is not None and state_elapsed > 2.0:
+                    try:
+                        names = list(js.name)
+                        fl_idx = names.index('Steering_fl_joint')
+                        fr_idx = names.index('Steering_fr_joint')
+                        circle_steering_samples.append((js.position[fl_idx], js.position[fr_idx]))
+                    except (ValueError, IndexError):
+                        pass
                 if state_elapsed >= 32.0:
                     self.node.get_logger().info("🏎️  Circle completed. Completing test...")
                     break
@@ -491,6 +613,8 @@ class BaseTestFixture(unittest.TestCase):
         self.node.destroy_publisher(pub_steer)
         self.node.destroy_subscription(sub_odom)
         self.node.destroy_subscription(sub_collided)
+        self.node.destroy_subscription(sub_collision_count)
+        self.node.destroy_subscription(sub_joints)
         
         # Verify, report and plot results
         path_length, lateral_excursion = self._report_trajectory_and_collisions(trajectory, hit_cones)
@@ -498,6 +622,40 @@ class BaseTestFixture(unittest.TestCase):
         
         self.assertGreater(path_length, 10.0, f"Vehicle did not move enough! Path length was only {path_length:.2f} meters.")
         self.assertGreater(lateral_excursion, 2.0, f"Vehicle did not steer into the skidpad circle! Lateral excursion was only {lateral_excursion:.2f} meters.")
+
+        # Collision count cap — a clean Skidpad run should not hit excessive cones
+        self.assertLess(len(hit_cones), 15,
+            f"Failed: Vehicle hit {len(hit_cones)} cones on the Skidpad — expected fewer than 15. "
+            f"This may indicate a physics, steering, or spawn regression.")
+        self.node.get_logger().info(f'📦 [DIAGNOSTIC] Collision cap check: {len(hit_cones)} cones hit (limit: 15) ✅')
+
+        # Collision count topic consistency — /collision/count should match actual hit count
+        if collision_count_values:
+            final_count = collision_count_values[-1]
+            self.assertEqual(int(final_count), len(hit_cones),
+                f"Failed: /collision/count reports {int(final_count)} but {len(hit_cones)} unique cones were tracked")
+            self.node.get_logger().info(
+                f'📦 [DIAGNOSTIC] /collision/count consistency: {int(final_count)} == {len(hit_cones)} ✅')
+        else:
+            self.node.get_logger().warn('⚠️  No /collision/count messages received — skipping consistency check')
+
+        # Ackermann steering angle verification during circle phase
+        if circle_steering_samples:
+            expected_left, expected_right = ackermann_angles(steer)  # steer = -0.28
+            avg_fl = sum(s[0] for s in circle_steering_samples) / len(circle_steering_samples)
+            avg_fr = sum(s[1] for s in circle_steering_samples) / len(circle_steering_samples)
+            ackermann_tolerance = 0.08  # rad (~4.6 deg)
+            self.node.get_logger().info(
+                f'📦 [DIAGNOSTIC] Ackermann verification ({len(circle_steering_samples)} samples): '
+                f'FL measured={avg_fl:.4f} expected={expected_left:.4f}, '
+                f'FR measured={avg_fr:.4f} expected={expected_right:.4f}')
+            self.assertAlmostEqual(avg_fl, expected_left, delta=ackermann_tolerance,
+                msg=f"FL steering angle mismatch: measured {avg_fl:.4f} vs expected {expected_left:.4f}")
+            self.assertAlmostEqual(avg_fr, expected_right, delta=ackermann_tolerance,
+                msg=f"FR steering angle mismatch: measured {avg_fr:.4f} vs expected {expected_right:.4f}")
+            self.node.get_logger().info('📦 [DIAGNOSTIC] Ackermann geometry verification ✅')
+        else:
+            self.node.get_logger().warn('⚠️  No steering samples collected during CIRCLE — skipping Ackermann check')
 
     def _report_trajectory_and_collisions(self, trajectory, hit_cones):
         """Helper to format and log trajectory coordinates and collision results."""

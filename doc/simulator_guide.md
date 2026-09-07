@@ -272,6 +272,7 @@ The physical dimensions, masses, and sensor placements defined in `bgr.urdf.xacr
 | | Single Wheel Mass | $m_{\text{wheel}}$ | $5.00\text{ kg}$ | [bgr.urdf.xacro:L20](../src/bgr_description/urdf/bgr.urdf.xacro#L20) | — |
 | | Chassis Body Mass | $m_{\text{body}}$ | $\approx 262.88\text{ kg}$ | [bgr.urdf.xacro:L26](../src/bgr_description/urdf/bgr.urdf.xacro#L26) | — |
 | **Control Limits** | Steering Angle Limit | $\delta_{\text{max}}$ | $\pm 0.60\text{ rad}$ ($\approx 34.37^\circ$) | [bgr.urdf.xacro:L28](../src/bgr_description/urdf/bgr.urdf.xacro#L28) | [joy_array_bridge.py:L14](../src/bgr_controller/bgr_controller/joy_array_bridge.py#L14), [test_simulation.py:L37](../src/bgr_description/test/test_simulation.py#L37) |
+| **Physics Constraints** | Wheel Contact Min Depth | $\text{min\_depth}$ | $0.005\text{ m}$ | [bgr_gazebo.xacro:L11](../src/bgr_description/urdf/bgr_gazebo.xacro#L11) | — |
 | **Sensor Placement** | 3D LiDAR Mount | $(x, y, z)_{\text{lidar}}$ | $(0.50, 0.0, 0.225)\text{ m}$ | [bgr.urdf.xacro:L217](../src/bgr_description/urdf/bgr.urdf.xacro#L217) | — |
 | | IMU Mount | $(x, y, z)_{\text{imu}}$ | $(0.00, 0.0, 0.000)\text{ m}$ | [bgr.urdf.xacro:L240](../src/bgr_description/urdf/bgr.urdf.xacro#L240) | — |
 | | GPS Antenna Mount | $(x, y, z)_{\text{gps}}$ | $(-0.40, 0.0, 0.670)\text{ m}$ | [bgr.urdf.xacro:L255](../src/bgr_description/urdf/bgr.urdf.xacro#L255) | — |
@@ -398,7 +399,7 @@ At 5 Hz, the node simulates visual perception by filtering track cones within a 
 
 <br/>
 
-The simulator includes a test suite that runs a full headless Gazebo instance and verifies performance across **11 distinct phases**:
+The simulator includes a test suite that runs a full headless Gazebo instance and verifies performance across **14 distinct phases**:
 
 | Phase | Test Name | Description | Target Topic |
 | :---: | :--- | :--- | :--- |
@@ -412,11 +413,14 @@ The simulator includes a test suite that runs a full headless Gazebo instance an
 | **Phase 8** | Noisy State | Confirms Gaussian noise injection | `/robot/noisy_state` |
 | **Phase 9** | Visible Cones | Confirms cone frustum publication | `/visible_cones` |
 | **Phase 10** | Simulated Pedal | Verifies ECU/Pedal topic definitions | `vehicle/*` |
-| **Phase 11** | Path & Collisions | Executes steering state machine on Skidpad world, verifies collision callbacks, and exports `output_result.png`. | Multiple |
+| **Phase 11** | EKF Publisher | Verifies `/robot/datalogger_noisy` (10 elements) and `/robot/mcu_noisy` (5 elements) array structure and NaN checks | `/robot/datalogger_noisy`, `/robot/mcu_noisy` |
+| **Phase 12** | Stationary Sanity | Confirms vehicle is at rest before any driving commands — checks `vehicle/odom` velocity ≈ 0 and all wheel speeds ≈ 0 | `vehicle/odom`, `vehicle/wheel_speeds` |
+| **Phase 13** | Publish Rate Validation | Measures topic publish frequencies over a 3-second window and asserts they fall within expected Hz ranges (50 Hz ± tolerance) | `vehicle/odom`, `/robot/full_state`, `/robot/datalogger_noisy` |
+| **Phase 14** | Path & Collisions | Executes steering state machine on Skidpad world, verifies collision callbacks, collision count cap (< 15), `/collision/count` consistency, Ackermann steering angle geometry, and exports `output_result.png`. | Multiple |
 
-### Steering State Machine in Phase 11
+### Steering State Machine in Phase 14
 
-The Phase 11 integration test executes an automated vehicle driving sequence to test Ackermann dynamics, collision detection, and reverse maneuvering:
+The Phase 14 integration test executes an automated vehicle driving sequence to test Ackermann dynamics, collision detection, reverse maneuvering, collision count cap enforcement, and Ackermann steering angle geometry verification:
 
 ```
 [ START ]
@@ -494,7 +498,7 @@ This script handles cleanup, checks if a build is necessary based on git commit 
 | :--- | :--- |
 | `make build` | Builds the workspace using `colcon build`. |
 | `make clean` | Removes `build/`, `install/`, and `log/` build directories. |
-| `make test` | Executes the full 11-phase integration test suite. |
+| `make test` | Executes the full 14-phase integration test suite. |
 | `make docker` | Launches the simulator inside a Docker container. |
 | `make reset_position` | Resets vehicle pose back to the starting line. |
 | `make display` | Previews the vehicle URDF links and joints in RViz 2. |
