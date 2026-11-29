@@ -4,7 +4,7 @@ SHELL := /bin/bash
 
 # Run the interactive simulation launch manager
 all:
-	./scripts/main-launch.sh
+	./scripts/sim.sh --interactive
 
 # Run the interactive simulation launch manager inside Docker
 docker:
@@ -38,17 +38,7 @@ display:
 
 # Force kill all background simulator processes and release GPU/shm resources
 kill:
-	@echo "Sweeping background ROS 2, Gazebo, and RViz processes..."
-	-@killall -9 ros2-daemon gz ruby rviz2 parameter_bridge 2>/dev/null || true
-	-@killall -9 gz-sim-server gz-sim-gui ign-gazebo-server ign-gazebo-gui 2>/dev/null || true
-	-@killall -9 robot_state_publisher static_transform_publisher ros2_control_node 2>/dev/null || true
-	-@pkill -9 -f "bgr_description/launch" 2>/dev/null || true
-	-@pkill -9 -f "bgr_controller/launch" 2>/dev/null || true
-	-@pkill -9 -f "controller_manager/spawner" 2>/dev/null || true
-	-@pkill -9 -f "car_dashboard.py" 2>/dev/null || true
-	-@pkill -9 -f "keyboard_teleop" 2>/dev/null || true
-	-@rm -rf ~/.ignition/ ~/.gz/ /tmp/ignition_* /tmp/gz_* /tmp/gazebo_* /dev/shm/rtps* /dev/shm/fastdds* 2>/dev/null || true
-	@echo "Nuclear sweep complete."
+	./scripts/sim.sh --kill
 
 
 

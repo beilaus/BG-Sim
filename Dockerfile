@@ -50,5 +50,5 @@ RUN /bin/bash -c "source /opt/ros/jazzy/setup.bash && colcon build"
 # Set working directory back to the workspace root
 WORKDIR /ros2_ws
 
-# Run the default docker launch manager script
-CMD ["bash", "-c", "cd src/bgr_simulator && ./scripts/docker-launch.sh"]
+# Run the unified launch manager in Docker mode
+CMD ["bash", "-c", "cd src/bgr_simulator && ./scripts/sim.sh --docker"]

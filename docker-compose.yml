@@ -48,4 +48,4 @@ services:
       - ./scripts:/ros2_ws/src/bgr_simulator/scripts:rw
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
       - ${XAUTHORITY:-/run/user/1000/gdm/Xauthority}:/tmp/.docker.xauth:ro
-    command: ./scripts/docker-launch.sh
+    command: ./scripts/sim.sh --docker
