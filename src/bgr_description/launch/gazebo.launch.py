@@ -16,9 +16,9 @@ import os
 from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
 
-# Force localhost discovery loopback only if not running in GitHub Actions CI
-if not os.environ.get('GITHUB_ACTIONS') == 'true':
-    os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
+# Default to localhost discovery loopback unless explicitly configured (e.g. SUBNET in Docker or CI)
+if os.environ.get('GITHUB_ACTIONS') != 'true':
+    os.environ.setdefault('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
 
 from launch import LaunchDescription
 from launch.actions import (

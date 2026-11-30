@@ -17,6 +17,10 @@
   <exec_depend>rosidl_default_runtime</exec_depend>
 
   <!-- Runtime deps -->
+  <exec_depend>bgr_controller</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>joint_state_publisher_gui</exec_depend>
   <exec_depend>rviz2</exec_depend>
@@ -24,10 +28,17 @@
   <exec_depend>ros_gz_sim</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend condition="$ROS_DISTRO >= iron">gz_ros2_control</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>rosgraph_msgs</exec_depend>
   <exec_depend>fs_msgs</exec_depend>
 
   <test_depend>launch_testing_ament_cmake</test_depend>
+  <test_depend>controller_manager_msgs</test_depend>
+  <test_depend>python3-pytest</test_depend>
 
   <!-- Required for any package that defines msg/srv -->
     <member_of_group>rosidl_interface_packages</member_of_group>

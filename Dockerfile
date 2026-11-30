@@ -32,17 +32,23 @@ RUN apt-get update && apt-get install -y \
 # Set working directory to the ROS workspace
 WORKDIR /ros2_ws
 
+# Copy only package manifests first so apt/rosdep stays cached across code changes
+COPY src/bgr_description/package.xml /ros2_ws/src/bgr_simulator/src/bgr_description/package.xml
+COPY src/bgr_controller/package.xml /ros2_ws/src/bgr_simulator/src/bgr_controller/package.xml
+COPY src/fs_msgs/package.xml /ros2_ws/src/bgr_simulator/src/fs_msgs/package.xml
+
+# Install and initialize rosdep (only re-runs when a package.xml changes)
+RUN apt-get update \
+    && (rosdep init || true) \
+    && rosdep update \
+    && rosdep install --from-paths src --ignore-src -y --rosdistro jazzy \
+    && rm -rf /var/lib/apt/lists/*
+
 # Copy the entire BGR_Simulator repository into the workspace src folder
 COPY . /ros2_ws/src/bgr_simulator
 
 # Convert all copied source and configuration files to Unix line endings
 RUN find /ros2_ws/src/bgr_simulator -type f \( -name "*.py" -o -name "*.sh" -o -name "*.yaml" -o -name "*.yml" -o -name "*.xacro" -o -name "*.xml" -o -name "*.txt" -o -name "*.msg" -o -name "*.srv" -o -name "makefile" -o -name "Makefile" \) -exec dos2unix {} +
-
-# Install and initialize rosdep
-RUN apt-get update && rosdep init || true \
-    && rosdep update \
-    && rosdep install --from-paths src --ignore-src -y --rosdistro jazzy \
-    && rm -rf /var/lib/apt/lists/*
 
 # Build the workspace
 RUN /bin/bash -c "source /opt/ros/jazzy/setup.bash && colcon build"

@@ -175,11 +175,8 @@ This section lists the key source and launch files that comprise the BGRacing si
 
 | File / Command | Description |
 | :--- | :--- |
-| **`makefile`** | Declares developer shell shortcuts for build, test, docker, Gazebo loading, RViz model visualization, and resetting the car position. |
-| **`scripts/main-launch.sh`** | The interactive launch manager that builds the workspace if changes are detected, queries user preferences, and invokes setup/control wrappers. |
-| **`scripts/docker-launch.sh`** | The container entrypoint manager script that handles environment configuration and brings up the simulator stack inside Docker. |
-| **`scripts/keyboard_launch.sh`** | Helper script that runs cleanup, boots Gazebo in the background, waits for controllers to activate, and runs keyboard teleop in the foreground. |
-| **`scripts/sim_launch.sh`** | Helper script that launches Gazebo in the foreground without teleop, keeping ROS 2 topics available for external autonomy nodes. |
+| **`makefile`** | Declares developer shell shortcuts for build, test, docker, Gazebo loading, RViz model visualization, resetting the car position, and process cleanup. |
+| **`scripts/sim.sh`** | Unified launch manager supporting interactive prompts (`make` / `--interactive`), direct CLI flags (`--mode sim\|keyboard`, `--world`, `--headless`), Docker entrypoint mode (`--docker`), incremental/clean workspace builds, and process cleanup (`--kill`). |
 
 </details>
 
@@ -488,7 +485,7 @@ The primary entrypoint for running the simulator:
 ```bash
 make
 ```
-or run directly: `./scripts/main-launch.sh`
+or run directly: `./scripts/sim.sh`
 
 This script handles cleanup, checks if a build is necessary based on git commit and source file modifications, and starts the simulation in headless or headed mode with either keyboard control or external control.
 
@@ -503,7 +500,7 @@ This script handles cleanup, checks if a build is necessary based on git commit 
 | `make reset_position` | Resets vehicle pose back to the starting line. |
 | `make display` | Previews the vehicle URDF links and joints in RViz 2. |
 | `make kill` | Forcefully terminates all ROS 2, Gazebo, and RViz background daemons. |
-| `make gz WORLD:=Map1Opt.world HEADLESS:=false` | Launches Gazebo directly with custom world parameters. |
+| `./scripts/sim.sh --mode sim --world Map1Opt.world --headless` | Launches Gazebo directly with custom world and GUI flags. |
 
 > [!WARNING]
 > **LIFO Shutdown Order:** To prevent ROS daemon locks and shared memory (`/dev/shm`) leaks, always terminate nodes in reverse-launch order: close teleop controllers, then close vehicle controllers, and finally stop the Gazebo simulator process. Running scripts handles this automatically via traps.

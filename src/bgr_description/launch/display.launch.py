@@ -9,8 +9,8 @@ What this file does:
 """
 
 import os
-# Force localhost discovery loopback to avoid network crosstalk
-os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
+# Default to localhost discovery loopback unless explicitly configured
+os.environ.setdefault('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
 
 from ament_index_python.packages import get_package_share_directory
 

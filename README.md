@@ -90,7 +90,7 @@ We provide an interactive bash script to launch everything for you (Gazebo, Cont
 ```bash
 make
 ```
-or run directly: `./scripts/main-launch.sh`
+or run directly: `./scripts/sim.sh`
 This will prompt you for the track, headless mode, and control scheme without needing to open multiple terminals!
 
 ### 📊 Visualization & Debugging
@@ -159,12 +159,12 @@ source install/setup.bash && ros2 run bgr_controller keyboard_teleop.py
 
 ## 🔧 Troubleshooting
 
-* **Robot Not Moving?** Ensure the `ros2_control` controllers are active (`joint_state_broadcaster`, `forward_velocity_controller`, `forward_position_controller`). Check status with `ros2 control list_controllers`. When using `make` or `./scripts/main-launch.sh`, controllers are spawned automatically.
+* **Robot Not Moving?** Ensure the `ros2_control` controllers are active (`joint_state_broadcaster`, `forward_velocity_controller`, `forward_position_controller`). Check status with `ros2 control list_controllers`. When using `make` or `./scripts/sim.sh`, controllers are spawned automatically.
 * **Missing Models or Textures?** The launch pipeline automatically sets `GZ_SIM_RESOURCE_PATH`. If running custom scripts outside the workspace, verify package paths: `source install/setup.bash`.
-* **Gazebo Performance / VM Latency?** Ensure "Accelerate 3D Graphics" is enabled in your VM settings, or run in headless mode: `make gz HEADLESS:=true` / set `export LIBGL_ALWAYS_SOFTWARE=1`.
+* **Gazebo Performance / VM Latency?** Ensure "Accelerate 3D Graphics" is enabled in your VM settings, or run in headless mode: `./scripts/sim.sh --mode sim --headless` / set `export LIBGL_ALWAYS_SOFTWARE=1`.
 
 > [!TIP]
-> **Graceful Shutdown:** Stopping the interactive launcher (`./scripts/main-launch.sh` or `make`) with `Ctrl+C` automatically terminates all background controllers, ROS 2 bridges, and Gazebo processes in reverse-launch order. If processes hang, run `make clean` to force clean leftover daemons.
+> **Graceful Shutdown:** Stopping the launcher (`./scripts/sim.sh` or `make`) with `Ctrl+C` automatically terminates all background controllers, ROS 2 bridges, and Gazebo processes in reverse-launch order. If processes hang, run `make kill` (or `./scripts/sim.sh --kill`) to force clean leftover daemons.
 
 ---
 
@@ -279,7 +279,7 @@ Since the simulator relies heavily on GUI applications, ensure your host machine
 
 ## 🏎️ Running the Simulator in Docker
 
-You can run the simulator inside Docker using `make docker` or `docker compose`. The container automatically invokes `scripts/docker-launch.sh` to build and source the workspace.
+You can run the simulator inside Docker using `make docker` or `docker compose`. The container automatically invokes `scripts/sim.sh --docker` to build (if needed) and source the workspace.
 
 ### Recommended Shortcut
 
@@ -353,22 +353,22 @@ Simply run the interactive launch manager:
 ```bash
 make
 ```
-or run directly: `./scripts/main-launch.sh`
+or run directly: `./scripts/sim.sh`
 Follow the on-screen prompts to select your preferred world, GUI settings, and driving controls (Keyboard or External).
 
-### Direct Control Scripts
+### Direct CLI Flags
 
 * **Keyboard Driving Mode:**
   ```bash
-  ./scripts/keyboard_launch.sh
+  ./scripts/sim.sh --mode keyboard
   ```
   *(Keep your terminal focused to send `w, a, s, d, x, q` driving commands).*
 
-* **External Autonomy Mode (Background Simulator):**
+* **External Autonomy Mode (Simulation Only):**
   ```bash
-  ./scripts/sim_launch.sh
+  ./scripts/sim.sh --mode sim
   ```
-  *(Launches Gazebo and ROS 2 controllers in the background, keeping standard topics open for external planners).*
+  *(Launches Gazebo and ROS 2 controllers without teleop, keeping standard topics open for external planners. Pass `--world <file>` and `--headless` to customize, or `--help` for all options).*
 
 ---
 
@@ -398,7 +398,7 @@ Follow the on-screen prompts to select your preferred world, GUI settings, and d
 ## 🔧 Troubleshooting & FAQ
 
 * **Robot Not Moving?** Ensure controllers are fully active (`joint_state_broadcaster`, `forward_velocity_controller`, `forward_position_controller`). Check status with: `ros2 control list_controllers`.
-* **Gazebo Performance / VM Latency?** Run the simulator in headless mode: `make gz HEADLESS:=true` or export `export LIBGL_ALWAYS_SOFTWARE=1`.
+* **Gazebo Performance / VM Latency?** Run the simulator in headless mode: `./scripts/sim.sh --mode sim --headless` or export `export LIBGL_ALWAYS_SOFTWARE=1`.
 * **Leftover Background Processes?** If a run is interrupted unexpectedly, clean up background daemons with:
   ```bash
   make clean

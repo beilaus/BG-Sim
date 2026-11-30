@@ -1,5 +1,19 @@
+# ROS 2 build artifacts
 build/
 install/
 log/
+
+# VCS and IDE files
 .git/
 .vscode/
+.idea/
+.agents/
+
+# Documentation
+doc/
+
+# Python caches and local outputs
+**/__pycache__/
+*.py[cod]
+sim-logs/
+output_result.png

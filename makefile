@@ -1,12 +1,12 @@
 SHELL := /bin/bash
 
-.PHONY: all clean build gz reset_position docker test display kill
+.PHONY: all clean build reset_position docker test display kill
 
 # Run the interactive simulation launch manager
 all:
 	./scripts/sim.sh --interactive
 
-# Run the interactive simulation launch manager inside Docker
+# Run the simulation inside Docker
 docker:
 	-@docker rm -f bgr_simulator 2>/dev/null || true
 	docker compose up --build
@@ -16,9 +16,6 @@ clean:
 
 build: 
 	colcon build
-
-gz:
-	ROS_DOMAIN_ID=0 source install/setup.bash && ros2 launch bgr_description gazebo.launch.py world_name:=${WORLD:-Map1Opt.world} headless:=${HEADLESS:-false}
 
 # Reset car position (!! Requires simulation docker containers to be running !!)
 reset_position:

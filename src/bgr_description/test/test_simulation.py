@@ -6,9 +6,9 @@ import os
 import subprocess
 import math
 
-# Force localhost discovery loopback only if not running in GitHub Actions CI
-if not os.environ.get('GITHUB_ACTIONS') == 'true':
-    os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
+# Default to localhost discovery loopback unless explicitly configured (e.g. CI)
+if os.environ.get('GITHUB_ACTIONS') != 'true':
+    os.environ.setdefault('ROS_AUTOMATIC_DISCOVERY_RANGE', 'LOCALHOST')
 
 import time
 import unittest
