@@ -1,0 +1,18 @@
+###############################################################################
+# BGR_Simulator – NVIDIA GPU Compose Override
+#
+# Use on Linux hosts with NVIDIA GPUs and the NVIDIA Container Toolkit:
+#   make docker-nvidia
+# or:
+#   docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up --build
+###############################################################################
+
+services:
+  simulator:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

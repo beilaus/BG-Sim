@@ -16,13 +16,13 @@ Built on **ROS 2 Jazzy** and **Gazebo Sim (GZ)**, utilizing `ros2_control` for a
 ## 📸 Gallery & Demos
 
 ### Simulation Environment
-![Simulation View](/doc/Car1New.png)
+![Simulation View](doc/Car1New.png)
 
 ### LiDAR Simulation
-![LiDAR View](/doc/LidarNew.png)
+![LiDAR View](doc/LidarNew.png)
 
 ### Foxglove Studio Integration & Driving Demo
-![Foxglove Interface](/doc/foxglove_img.png)
+![Foxglove Interface](doc/foxglove_img.png)
 
 https://github.com/user-attachments/assets/d303405b-bfd3-4995-a926-88c22546f410
 
@@ -30,11 +30,11 @@ https://github.com/user-attachments/assets/d303405b-bfd3-4995-a926-88c22546f410
 
 ## 🚀 Features
 
-* **Custom Ackermann Steering:** Realistic geometry with mimic joints for visualization.
+* **Custom Ackermann Steering:** Realistic geometry with independent left/right front steering joints.
 * **ROS 2 Control Integration:** Velocity and Position controllers for precise wheel command.
 * **Interactive Tools:**
     * **Foxglove Studio / RViz:** Native support for real-time visualization of paths, metrics, and sensor data.
-* **Sensor Simulation:** Simulated Odometry, IMU (via Gazebo plugins), and Cameras.
+* **Sensor Simulation:** Simulated 3D LiDAR, Odometry, IMU, GPS, and RGB Camera (via Gazebo plugins).
 
 ---
 
@@ -42,44 +42,46 @@ https://github.com/user-attachments/assets/d303405b-bfd3-4995-a926-88c22546f410
 
 ### 1. System Requirements
 * **OS:** Ubuntu 24.04 LTS (Noble Numbat)
-* **ROS:** ROS 2 Jazzy Jalisco
+* **ROS 2:** [ROS 2 Jazzy Jalisco (`ros-jazzy-desktop`)](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html) installed
 
-### 2. Install Dependencies
-Run the following commands to install all necessary packages for ROS 2 Jazzy and Gazebo:
+### 2. Clone the Repository
+Clone directly into your workspace root *(the repository already contains `src/`, `makefile`, and `scripts/`)*:
 
 ```bash
-sudo apt update
-sudo apt install -y \
+git clone https://github.com/BGU-Racing/Simulator.git ~/bgr-sim
+cd ~/bgr-sim
+```
+
+### 3. Install Dependencies
+```bash
+sudo apt update && sudo apt install -y \
+    git \
+    python3-colcon-common-extensions \
+    python3-rosdep \
+    python3-matplotlib \
     ros-jazzy-ros2-control \
     ros-jazzy-ros2-controllers \
     ros-jazzy-xacro \
-    ros-jazzy-ros-gz-* \
-    ros-jazzy-*-ros2-control \
+    ros-jazzy-ros-gz-bridge \
+    ros-jazzy-ros-gz-image \
+    ros-jazzy-ros-gz-sim \
+    ros-jazzy-gz-ros2-control \
     ros-jazzy-joint-state-publisher-gui \
-    ros-jazzy-turtlesim \
-    ros-jazzy-robot-localization \
     ros-jazzy-joy \
     ros-jazzy-joy-teleop \
-    ros-jazzy-tf-transformations \
-    ros-jazzy-foxglove-bridge
+    ros-jazzy-tf-transformations
 ```
 
-### 3. Clone & Build
-Create a workspace and clone the repository:
-
+### 4. Build the Workspace
 ```bash
-mkdir -p ~/bgr-sim/src
-cd ~/bgr-sim/src
-git clone https://github.com/BGU-Racing/Simulator.git .
-```
-
-Install python dependencies (if any) and build the workspace:
-
-```bash
-cd ~/bgr-sim
+source /opt/ros/jazzy/setup.bash
+sudo rosdep init 2>/dev/null || true
+rosdep update
 rosdep install --from-paths src --ignore-src -r -y
 colcon build
 ```
+
+Once built, run `make` to launch the simulator!
 
 ---
 
@@ -104,7 +106,7 @@ make display
 3. Connect to `ws://localhost:8765`.
 4. Import your layout file to see the pre-configured dashboards.
 
-*(To start the bridge manually: `source install/setup.bash && ros2 run foxglove_bridge foxglove_bridge`)*
+*(Foxglove bridge is normally launched from BGROS; to run it standalone, install `ros-jazzy-foxglove-bridge` and run `source install/setup.bash && ros2 run foxglove_bridge foxglove_bridge`.)*
 
 ### Make Commands Cheat Sheet
 * `make build`  : Builds the colcon workspace.
@@ -112,7 +114,8 @@ make display
 * `make test`   : Runs the full integration test suite.
 * `make display`: Previews the vehicle URDF links and joints in RViz 2.
 * `make kill`   : Forcefully terminates all ROS 2, Gazebo, and RViz background processes.
-* `make docker` : Launches the simulation inside Docker.
+* `make docker` : Launches the simulation inside Docker (CPU / integrated GPU compatible).
+* `make docker-nvidia` : Launches the simulation inside Docker with NVIDIA GPU acceleration.
 
 ---
 
@@ -127,14 +130,9 @@ ros2 launch bgr_description gazebo.launch.py world_name:=Map1Opt.world headless:
 ```
 *(Available worlds: AccelerationOpt.world, SkidpadOpt.world, TrainingMapOpt.world, Map1Opt.world, Map2Opt.world, Map3Opt.world, MapTestday1Opt.world, MapTestday2Opt.world, MapTestday3Opt.world)*
 
-**Step 2: Activate Controllers**
-```bash
-source install/setup.bash && ros2 launch bgr_controller controller.launch.py
-```
-
 You should see output confirming `joint_state_broadcaster`, `forward_velocity_controller`, and `forward_position_controller` are active.
 
-### Step 3: Drive the Car (Keyboard Teleop)
+### Step 2: Drive the Car (Keyboard Teleop)
 To drive the car using your keyboard, run the teleoperation script in order:
 Keyboard setup launcher:
 Open a new terminal and enter:
@@ -148,9 +146,10 @@ source install/setup.bash && ros2 run bgr_controller keyboard_teleop.py
 ```
 
 **Controls:**
-- Use **Arrow Keys** or **WASD** to control the car
-- **Space** to brake/stop
-- **Q** to quit the teleop node
+- Use **w / a / s / d** to control the car
+- **q** to reset steering to `0`
+- **x** to brake/stop
+- **Ctrl+C** to quit the teleop node
 - Ensure the terminal running the script has focus for keyboard input to work
 
 </details>
@@ -159,16 +158,12 @@ source install/setup.bash && ros2 run bgr_controller keyboard_teleop.py
 
 ## 🔧 Troubleshooting
 
-* **Robot Not Moving?** Ensure the `ros2_control` controllers are active (`joint_state_broadcaster`, `forward_velocity_controller`, `forward_position_controller`). Check status with `ros2 control list_controllers`. When using `make` or `./scripts/sim.sh`, controllers are spawned automatically.
+* **Robot Not Moving?** Ensure the `ros2_control` controllers are active (`joint_state_broadcaster`, `forward_velocity_controller`, `forward_position_controller`). Check status with `ros2 control list_controllers`. Controllers are spawned automatically by `gazebo.launch.py` (Stage 4), `make`, and `./scripts/sim.sh`.
 * **Missing Models or Textures?** The launch pipeline automatically sets `GZ_SIM_RESOURCE_PATH`. If running custom scripts outside the workspace, verify package paths: `source install/setup.bash`.
 * **Gazebo Performance / VM Latency?** Ensure "Accelerate 3D Graphics" is enabled in your VM settings, or run in headless mode: `./scripts/sim.sh --mode sim --headless` / set `export LIBGL_ALWAYS_SOFTWARE=1`.
 
 > [!TIP]
 > **Graceful Shutdown:** Stopping the launcher (`./scripts/sim.sh` or `make`) with `Ctrl+C` automatically terminates all background controllers, ROS 2 bridges, and Gazebo processes in reverse-launch order. If processes hang, run `make kill` (or `./scripts/sim.sh --kill`) to force clean leftover daemons.
-
----
-
-**Maintained by:** BGRacing Simulator Team
 
 ---
 
@@ -178,9 +173,9 @@ This package contains the Gazebo harmonic simulation environment for the BGRacin
 
 ## Overview
 
-The simulator runs inside its own Docker container and is built on **ROS 2 Jazzy**. It relies on `ros_gz` packages to bridge Gazebo topics into standard ROS 2 messages (e.g., `sensor_msgs/LaserScan`, `nav_msgs/Odometry`, `sensor_msgs/JointState`).
+The simulator runs inside its own Docker container and is built on **ROS 2 Jazzy**. It relies on `ros_gz` packages to bridge Gazebo topics into standard ROS 2 messages (e.g., `sensor_msgs/PointCloud2`, `nav_msgs/Odometry`, `sensor_msgs/JointState`).
 
-It natively integrates with **Foxglove Studio** and **RViz** for real-time telemetry, track visualization, and debugging.
+It exposes all ROS 2 topics over the host network for **RViz** and external stacks (such as **BGROS** with Foxglove Studio).
 
 ---
 
@@ -285,8 +280,10 @@ You can run the simulator inside Docker using `make docker` or `docker compose`.
 
 ```bash
 make docker
+# Or with NVIDIA GPU acceleration (requires NVIDIA Container Toolkit):
+make docker-nvidia
 ```
-*(This automatically configures host X11 display permissions and boots the simulator container).*
+*(Run `xhost +local:root` on your Linux host first if launching with Gazebo GUI).*
 
 ### Direct `docker compose` Configurations
 
@@ -298,7 +295,7 @@ docker compose up --build
 ```
 
 #### 2. Headless Mode (Resource-Optimized for VMs / CI)
-Runs physics and logic headlessly while keeping ROS 2 topics and Foxglove bridges active:
+Runs physics and ROS 2 topics headlessly without the Gazebo GUI:
 ```bash
 HEADLESS=True docker compose up --build
 ```
@@ -331,7 +328,7 @@ MODE=keyboard HEADLESS=False docker compose up --build
 
 If you edit source files while the container is running, rebuild the workspace without restarting Docker:
 ```bash
-docker exec -it bgr_simulator bash -c "source /opt/ros/jazzy/setup.bash && colcon build"
+docker exec -it bgr_simulator bash -c "cd /ros2_ws && source /opt/ros/jazzy/setup.bash && colcon build"
 ```
 
 ### 🖥️ Interactive Shell Inside Container
@@ -339,7 +336,7 @@ To inspect ROS 2 topics (`ros2 topic list`) or call services inside the running 
 ```bash
 docker exec -it bgr_simulator bash
 source /opt/ros/jazzy/setup.bash
-source install/setup.bash
+source /ros2_ws/install/setup.bash
 ```
 
 ---
@@ -382,8 +379,8 @@ Follow the on-screen prompts to select your preferred world, GUI settings, and d
 * **`/gps/fix`** (`sensor_msgs/NavSatFix`): Satellite geolocation coordinates.
 * **`/front_cam`** (`sensor_msgs/Image`): Forward RGB camera image stream.
 * **`/visible_cones`** (`bgr_description/ConeArray`): Cones detected within the 30m forward field-of-view frustum.
-* **`/collided_cones`** (`bgr_description/ConeArray`): Real-time 20 Hz cone collision notifications.
-* **`vehicle/*`** (`vehicle/status`, `vehicle/odom`, `vehicle/wheel_speeds`, `vehicle/steering_angle`): Standardized Formula Student vehicle telemetry.
+* **`/collided_cones`** (`bgr_description/ConeArray`): Cumulative hit cones (checked at 20 Hz, published on each new hit).
+* **`vehicle/*`** (`vehicle/status`, `vehicle/odom`, `vehicle/wheel_speeds`, `vehicle/gps/fix`, `vehicle/steering_angle`): Standardized Formula Student vehicle telemetry.
 
 ### Services Exposed
 
@@ -401,10 +398,12 @@ Follow the on-screen prompts to select your preferred world, GUI settings, and d
 * **Gazebo Performance / VM Latency?** Run the simulator in headless mode: `./scripts/sim.sh --mode sim --headless` or export `export LIBGL_ALWAYS_SOFTWARE=1`.
 * **Leftover Background Processes?** If a run is interrupted unexpectedly, clean up background daemons with:
   ```bash
-  make clean
+  make kill
   # or manually:
   killall -9 gz-sim-server gz-sim-gui ros2 rviz2 parameter_bridge 2>/dev/null || true
   ```
 * **Detailed Architecture Manual:** For mathematical models, EKF noise specifications, and test suite details, see [doc/simulator_guide.md](doc/simulator_guide.md).
 
 ---
+
+**Maintained by:** BGRacing Simulator Team

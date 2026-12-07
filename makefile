@@ -1,15 +1,20 @@
 SHELL := /bin/bash
 
-.PHONY: all clean build reset_position docker test display kill
+.PHONY: all clean build reset_position docker docker-nvidia test display kill
 
 # Run the interactive simulation launch manager
 all:
 	./scripts/sim.sh --interactive
 
-# Run the simulation inside Docker
+# Run the simulation inside Docker (CPU / iGPU compatible)
 docker:
 	-@docker rm -f bgr_simulator 2>/dev/null || true
 	docker compose up --build
+
+# Run the simulation inside Docker with NVIDIA GPU acceleration
+docker-nvidia:
+	-@docker rm -f bgr_simulator 2>/dev/null || true
+	docker compose -f docker-compose.yml -f docker-compose.nvidia.yml up --build
 
 clean:
 	rm -rf build/ install/ log/

@@ -16,12 +16,12 @@ This document provides a comprehensive technical overview of the BGRacing Formul
 | :---: | :--- | :--- |
 | **[Section 1](#1-system-architecture--data-flow)** | System Architecture & Data Flow | Gazebo bridge, subsystem layers, exposed telemetry topics |
 | **[Section 2](#2-simulator-setup-and-dependencies)** | Simulator Setup & Dependencies | System requirements, dependency installation, workspace build |
-| **[Section 3](#3-directory--major-files-map)** | Directory & Major Files Map | File roles for `bgr_description`, `bgr_controller`, scripts |
+| **[Section 3](#3-directory--major-files-map)** | Directory & Major Files Map | File roles for `bgr_description`, `bgr_controller`, `fs_msgs`, scripts |
 | **[Section 4](#4-staged-event-driven-startup-pipeline)** | Staged Event-Driven Startup Pipeline | 4-stage readiness verification gates & launch event sequencing |
 | **[Section 5](#5-kinematic-model--vehicle-control)** | Kinematic Model & Vehicle Control | Vehicle dimensions table, URDF links, Ackermann steering math |
 | **[Section 6](#6-sensor-pipeline--realism-layer)** | Sensor Pipeline & Realism Layer | Sensor catalog, EKF noise formulation, datalogger/MCU topics |
 | **[Section 7](#7-cone-collision--field-of-view-simulation)** | Cone Collision & FOV Simulation | 20 Hz OBB collision math, 5 Hz camera FOV frustum tracking |
-| **[Section 8](#8-integration-testing-suite-test_simulationpy)** | Integration Testing Suite | 11-phase validation suite & Skidpad steering state machine |
+| **[Section 8](#8-integration-testing-suite-test_simulationpy)** | Integration Testing Suite | 14-phase validation suite & Skidpad steering state machine |
 | **[Section 9](#9-developer-cheat-sheet)** | Developer Cheat Sheet | Interactive manager, `make` targets, LIFO shutdown order |
 
 ---
@@ -66,12 +66,12 @@ The BGRacing simulation stack bridges physics and sensor streams from Gazebo Sim
 | Subsystem Layer | Primary Components | Input Stream | Key Responsibilities | Output / Exposed Topics |
 | :--- | :--- | :--- | :--- | :--- |
 | **1. Physics & Sensors** | Gazebo Harmonic Engine | World SDF & URDF | Simulates vehicle dynamics, link friction, ray-cast LiDAR, IMU noise, camera rendering | GZ Internal Transport |
-| **2. ROS 2 Bridge** | `ros_gz_bridge` | GZ Physics Topics | Maps Gazebo native messages to standard ROS 2 message types | `/clock`<br/>`/joint_states`<br/>`/lidar/raw`<br/>`/imu`<br/>`/gps/fix`<br/>`/front_cam` |
+| **2. ROS 2 Bridge** | `ros_gz_bridge` | GZ Physics Topics | Maps Gazebo native messages to standard ROS 2 message types | `/clock`, `/tf`<br/>`/model/bgr/odometry`<br/>`/joint_states`<br/>`/lidar/raw`<br/>`/imu`, `/gps/fix`<br/>`/front_cam` |
 | **3. Control Stack** | `ros2_control` Framework | Velocity & Position Commands | Runs 200 Hz update loop driving wheels and Ackermann steering position | Joint states & wheel feedback |
 | **4. Teleop Interface** | `keyboard_teleop`<br/>`joy_teleop`<br/>`joy_array_bridge` | User Input (Keyboard / Gamepad) | Converts scalar speed/steering into joint command arrays | `/forward_velocity_controller/commands`<br/>`/forward_position_controller/commands` |
-| **5. Sensor Realism** | `noisy_sensor_publisher`<br/>`ekf_publisher` | `/model/bgr/odometry` | Injects Gaussian white noise, IMU random walk biases, and wheel RPM scale errors | `/robot/noisy_state` (50Hz)<br/>`/robot/datalogger_noisy` (50Hz)<br/>`/robot/mcu_noisy` (50Hz) |
-| **6. Vehicle Telemetry** | `sim_pedal_bridge.py` | Joint states & Odometry | Mimics ECU / Pedal node, publishing standardized vehicle telemetry | `vehicle/status` (20Hz)<br/>`vehicle/odom` (50Hz)<br/>`vehicle/wheel_speeds` (50Hz)<br/>`vehicle/steering_angle` (50Hz)<br/>`/robot/full_state` (50Hz) |
-| **7. Track Perception** | `visible_cones.py`<br/>`cone_service.py` | Full State & World SDF | Computes 20 Hz OBB cone collisions and 5 Hz forward camera frustum cones | `visible_cones` (5Hz)<br/>`collided_cones` (20Hz)<br/>`cone_collision` (Events) |
+| **5. Sensor Realism** | `noisy_sensor_publisher`<br/>`ekf_publisher` | `/model/bgr/odometry`<br/>`/joint_states` | Injects Gaussian white noise, IMU random walk biases, and wheel RPM scale errors | `/robot/noisy_state` (50Hz)<br/>`/robot/datalogger_gt`, `_noisy` (+ `*_stamped`, 50Hz)<br/>`/robot/mcu_gt`, `_noisy` (+ `*_stamped`, 50Hz) |
+| **6. Vehicle Telemetry** | `sim_pedal_bridge.py` | Joint states, GPS & Odometry | Mimics ECU / Pedal node, publishing standardized vehicle telemetry & legacy topics | `vehicle/status` (20Hz)<br/>`vehicle/odom` (50Hz)<br/>`vehicle/wheel_speeds` (50Hz)<br/>`vehicle/gps/fix` (50Hz)<br/>`vehicle/steering_angle` (50Hz)<br/>`/robot/wheels_status` & `/robot/full_state` (50Hz) |
+| **7. Track Perception** | `visible_cones.py`<br/>`cone_service.py` | Full State & World SDF | Computes 20 Hz OBB cone collisions and 5 Hz forward camera frustum cones | `visible_cones` (5Hz)<br/>`collided_cones`, `/collision/count`, `/collision/markers` (on hit / 20Hz check)<br/>`cone_collision` (Events) |
 
 </details>
 
@@ -92,47 +92,47 @@ To set up the simulator from scratch on a native host system, you must meet the 
 | **ROS Distribution** | ROS 2 Jazzy Jalisco |
 | **Gazebo Engine** | Gazebo Sim Harmonic |
 
-### 1. Install Dependencies
-Update your system package index and install the required ROS 2 Jazzy, `ros2_control`, and Gazebo integration dependencies:
+### 1. Clone the Repository
+Clone directly into your workspace root *(the repository already contains `src/`, `makefile`, and `scripts/`)*:
 
 ```bash
-sudo apt update
-sudo apt install -y \
+git clone https://github.com/BGU-Racing/Simulator.git ~/bgr-sim
+cd ~/bgr-sim
+```
+
+### 2. Install Dependencies
+Ensure **[ROS 2 Jazzy Desktop (`ros-jazzy-desktop`)](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html)** is installed on Ubuntu 24.04, then install the required simulation and build/test packages:
+
+```bash
+sudo apt update && sudo apt install -y \
+    git \
+    python3-colcon-common-extensions \
+    python3-rosdep \
+    python3-matplotlib \
     ros-jazzy-ros2-control \
     ros-jazzy-ros2-controllers \
     ros-jazzy-xacro \
-    ros-jazzy-ros-gz-* \
-    ros-jazzy-*-ros2-control \
+    ros-jazzy-ros-gz-bridge \
+    ros-jazzy-ros-gz-image \
+    ros-jazzy-ros-gz-sim \
+    ros-jazzy-gz-ros2-control \
     ros-jazzy-joint-state-publisher-gui \
-    ros-jazzy-turtlesim \
-    ros-jazzy-robot-localization \
     ros-jazzy-joy \
     ros-jazzy-joy-teleop \
-    ros-jazzy-tf-transformations \
-    ros-jazzy-foxglove-bridge
+    ros-jazzy-tf-transformations
 ```
 
-### 2. Clone the Repository
-Create a dedicated workspace directory, initialize the source sub-folder, and clone the simulator repository:
+### 3. Build the Workspace
+Source ROS 2 Jazzy, resolve any remaining package dependencies with `rosdep`, and build:
 
 ```bash
-mkdir -p ~/bgr-sim/src
-cd ~/bgr-sim/src
-git clone https://github.com/BGU-Racing/Simulator.git .
-```
-
-### 3. Install Package Dependencies and Build
-Use `rosdep` to automatically resolve and install any missing package dependencies, then build the workspace using `colcon`:
-
-```bash
-cd ~/bgr-sim
+source /opt/ros/jazzy/setup.bash
+sudo rosdep init 2>/dev/null || true
+rosdep update
 rosdep install --from-paths src --ignore-src -r -y
 colcon build
 ```
-Once the build completes successfully, source the workspace to activate the BGRacing packages:
-```bash
-source install/setup.bash
-```
+Once built, run `make` to launch the simulator (or `source install/setup.bash` before manual `ros2` commands).
 
 </details>
 
@@ -150,16 +150,18 @@ This section lists the key source and launch files that comprise the BGRacing si
 | File Link | Description |
 | :--- | :--- |
 | **`launch/gazebo.launch.py`** | Coordinates the 4-stage event-driven startup sequence, spawning the vehicle and starting processing nodes only when Gazebo is fully ready. |
-| **`launch/display.launch.py`** | Runs a standalone `robot_state_publisher` and RViz 2 workspace to preview the vehicle's URDF links and mimic joint behaviors. |
+| **`launch/display.launch.py`** | Runs a standalone `robot_state_publisher`, `joint_state_publisher_gui`, and RViz 2 workspace to preview the vehicle's URDF links and interactive joint behaviors. |
 | **`nodes/cone_service.py`** | Exposes the `/get_track` service. It parses the active world's XML elements to cache and serve cone positions and colors. |
 | **`nodes/visible_cones.py`** | Runs Oriented Bounding Box (OBB) collision math at 20 Hz to register hit cone penalties, and streams visible cones within a 30m x 6m forward field-of-view (FOV) at 5 Hz. |
 | **`nodes/sim_pedal_bridge.py`** | Acts as the simulator equivalent of the physical stm32 ECU node, translating joint/sensor states into standard `vehicle/*` and legacy `/robot/*` telemetry. |
 | **`nodes/ekf_publisher.py`** | Publishes MCU and datalogger state arrays at 50 Hz, injecting white noise, random walk IMU biases, and wheel scale errors to emulate sensor realism. |
 | **`nodes/noisy_sensor_publisher.py`** | Adds generic Gaussian white noise to ground-truth coordinates and publishes to the `/robot/noisy_state` debugging topic. |
+| **`config/ekf_publisher.yaml`** | Parameter file configuring EKF publisher rates, GPS/IMU/MCU noise standard deviations, random-walk biases, and wheel scale factors. |
+| **`msg/Cone.msg`, `msg/ConeArray.msg`, `srv/GetTrack.srv`** | Custom ROS 2 message and service definitions used for cone positions, visible/collided cone lists, and track queries. |
 | **`urdf/bgr.urdf.xacro`** | The core robot description defining joint limits, wheel placement, collision coordinates, inertial properties, and sensor mounts. |
 | **`urdf/bgr_gazebo.xacro`** | Implements Gazebo Harmonic properties (colors, link friction) and binds sensor plugins (Lidar, IMU, GPS, camera) to the simulation. |
 | **`urdf/bgr_ros2_control.xacro`** | Configures the `ros2_control` hardware transmission interface to accept velocity commands for the wheels and position commands for the front axles. |
-| **`test/test_simulation.py`** | A comprehensive integration test suite running 11 validation phases using `launch_testing` and a state-machine driven vehicle track run. |
+| **`test/test_simulation.py`** | A comprehensive integration test suite running 14 validation phases using `launch_testing` and a state-machine driven vehicle track run. |
 
 ### 📦 `bgr_controller` Package (Vehicle Command and Teleop)
 
@@ -171,11 +173,18 @@ This section lists the key source and launch files that comprise the BGRacing si
 | **`bgr_controller/joy_array_bridge.py`** | Bridges scalar `/wheel_speed` and `/steering_angle` commands into Ackermann wheel angles and joint velocity arrays. |
 | **`bgr_controller/keyboard_teleop.py`** | Captures terminal keyboard events and publishes raw scalar drive commands to `/wheel_speed` and `/steering_angle`. |
 
+### 📦 `fs_msgs` Package (Shared Vehicle ECU Messages)
+
+| File Link | Description |
+| :--- | :--- |
+| **`msg/VehicleStatus.msg`** | Autonomous system state machine (`AS_STATE_*`), mission ID, EBS armed, and sensor error flags mirrored from the real STM32 `pedal_node`. |
+| **`msg/VehicleControl.msg`** | Steering, throttle, brake, and mission coordination command message mirrored from the real STM32 `pedal_node`. |
+
 ### 🛠️ Root Project Scripts & Workflows
 
 | File / Command | Description |
 | :--- | :--- |
-| **`makefile`** | Declares developer shell shortcuts for build, test, docker, Gazebo loading, RViz model visualization, resetting the car position, and process cleanup. |
+| **`makefile`** | Declares developer shell shortcuts for interactive launch, build, test, Docker (`make docker` / `make docker-nvidia`), RViz URDF visualization, and process cleanup (`make kill`). |
 | **`scripts/sim.sh`** | Unified launch manager supporting interactive prompts (`make` / `--interactive`), direct CLI flags (`--mode sim\|keyboard`, `--world`, `--headless`), Docker entrypoint mode (`--docker`), incremental/clean workspace builds, and process cleanup (`--kill`). |
 
 </details>
@@ -194,7 +203,8 @@ To solve this, `gazebo.launch.py` implements a **4-stage event-driven pipeline**
 ```
 [ STAGE 1: Infrastructure ]
    ├── Start Gazebo Sim Server & GUI
-   └── Bind ROS Clock Bridge (/clock)
+   ├── Start robot_state_publisher (URDF TF)
+   └── Launch ros_gz_bridge (/clock, TF, odometry, joints, sensors)
              │
              ▼
    ╔═════════════════════════════════════════════════════════╗
@@ -213,7 +223,6 @@ To solve this, `gazebo.launch.py` implements a **4-stage event-driven pipeline**
              │
              ▼
 [ STAGE 3: Entity Spawning ]
-   ├── Launch ROS 2 vehicle parameter bridge
    └── Spawn vehicle URDF model in Gazebo via retry-loop
              │
              ▼
@@ -233,9 +242,9 @@ To solve this, `gazebo.launch.py` implements a **4-stage event-driven pipeline**
 
 | Stage | Phase Name | Primary Actions Executed | Verification Gate |
 | :---: | :--- | :--- | :--- |
-| **1** | Infrastructure | Boots Gazebo server/GUI and `/clock` bridge. | **GATE 1:** Blocks until `/clock` publishes non-zero sim time (> 0.1s). |
+| **1** | Infrastructure | Boots Gazebo server/GUI, `robot_state_publisher`, and `ros_gz_bridge` (`/clock`, TF, odometry, sensors). | **GATE 1:** Blocks until `/clock` publishes non-zero sim time (> 0.1s). |
 | **2** | GUI Check | Polls GUI rendering pipeline (if non-headless). | **GATE 2:** Blocks until `/gui/camera/pose` topic is initialized. |
-| **3** | Entity Spawning | Bridges parameters and spawns URDF vehicle in world. | **GATE 3:** Blocks until `/model/bgr/odometry` topic is active. |
+| **3** | Entity Spawning | Spawns URDF vehicle in world via retry-loop. | **GATE 3:** Blocks until `/model/bgr/odometry` topic is active. |
 | **4** | Node Bringup | Spawns controllers, telemetry bridges, EKF, & cone tracking. | Final operational steady state reached. |
 
 </details>
@@ -263,7 +272,7 @@ The physical dimensions, masses, and sensor placements defined in `bgr.urdf.xacr
 | | Track Width | $W$ | $1.3092\text{ m}$ | [bgr.urdf.xacro:L11](../src/bgr_description/urdf/bgr.urdf.xacro#L11) | [joy_array_bridge.py:L13](../src/bgr_controller/bgr_controller/joy_array_bridge.py#L13), [test_simulation.py:L36](../src/bgr_description/test/test_simulation.py#L36) |
 | | Front Axle X Offset | $x_{\text{front}}$ | $+0.5316\text{ m}$ | [bgr.urdf.xacro:L13](../src/bgr_description/urdf/bgr.urdf.xacro#L13) | — |
 | | Rear Axle X Offset | $x_{\text{rear}}$ | $-1.0184\text{ m}$ | [bgr.urdf.xacro:L14](../src/bgr_description/urdf/bgr.urdf.xacro#L14) | — |
-| | Wheel Radius | $r_{\text{wheel}}$ | $0.2400\text{ m}$ | [bgr.urdf.xacro:L7](../src/bgr_description/urdf/bgr.urdf.xacro#L7) | — |
+| | Wheel Radius | $r_{\text{wheel}}$ | $0.2400\text{ m}$ | [bgr.urdf.xacro:L7](../src/bgr_description/urdf/bgr.urdf.xacro#L7) | [sim_pedal_bridge.py:L55](../src/bgr_description/nodes/sim_pedal_bridge.py#L55) |
 | | Wheel Width | $w_{\text{wheel}}$ | $0.1200\text{ m}$ | [bgr.urdf.xacro:L8](../src/bgr_description/urdf/bgr.urdf.xacro#L8) | — |
 | **Mass & Inertia** | Total Vehicle Mass | $m_{\text{total}}$ | $283.60\text{ kg}$ | [bgr.urdf.xacro:L19](../src/bgr_description/urdf/bgr.urdf.xacro#L19) | — |
 | | Single Wheel Mass | $m_{\text{wheel}}$ | $5.00\text{ kg}$ | [bgr.urdf.xacro:L20](../src/bgr_description/urdf/bgr.urdf.xacro#L20) | — |
@@ -307,13 +316,15 @@ To simulate realistic autonomous navigation, the simulator includes a physical r
 
 | Topic | Message Type | Rate | Description |
 | :--- | :--- | :---: | :--- |
-| `/lidar/raw` | `sensor_msgs/msg/PointCloud2` | 10 Hz | Packed 3D pointcloud from the simulated lidar. |
-| `/imu` | `sensor_msgs/msg/Imu` | 100 Hz | Raw IMU data from Gazebo IMU sensor plugin. |
-| `/gps/fix` | `sensor_msgs/msg/NavSatFix` | 10 Hz | Pristine GPS satellite fix from Gazebo GPS sensor plugin. |
-| `/front_cam` | `sensor_msgs/msg/Image` | 30 Hz | Forward RGB image stream. |
+| `/lidar/raw` | `sensor_msgs/msg/PointCloud2` | 50 Hz* | Packed 3D pointcloud from the simulated GPU LiDAR (`bgr.urdf.xacro:31`). |
+| `/imu` | `sensor_msgs/msg/Imu` | 10 Hz | Raw IMU data from Gazebo IMU sensor plugin (`bgr.urdf.xacro:35`). |
+| `/gps/fix` | `sensor_msgs/msg/NavSatFix` | 10 Hz | Pristine GPS satellite fix from Gazebo NavSat sensor plugin (`bgr.urdf.xacro:37`). |
+| `/front_cam` | `sensor_msgs/msg/Image` | 30 Hz* | Forward RGB image stream (`800×600`, `bgr.urdf.xacro:32`). |
+
+*\*In CI or when `LOW_SENSOR_RATES=true` (such as `make test`), `test_simulation.py` overrides these to `lidar_update_rate:=2` and `front_cam_update_rate:=1` to reduce CPU load.*
 
 ### Simulation Realism and EKF Node (`ekf_publisher.py`)
-To feed the EKF (Extended Kalman Filter) autonomy pipeline, the simulator provides custom datalogger and MCU topics.
+To feed the EKF (Extended Kalman Filter) autonomy pipeline, the simulator provides custom datalogger and MCU topics (plus optional `*_stamped` variants that prepend the source Gazebo timestamp as index `[0]`, enabled by default in `config/ekf_publisher.yaml`).
 
 #### 1. Datalogger Layout (`/robot/datalogger_gt` and `/robot/datalogger_noisy`)
 Published at 50 Hz. GPS-like parameters (indices `[0-3]`) are updated at 10 Hz and held constant between ticks, mimicking real GPS latency.
@@ -335,13 +346,13 @@ Published at 50 Hz.
 | `[0]` | **Steering Angle** (rad) | Positive left, negative right. |
 | `[1-4]` | **RPMs FL, FR, RL, RR** (RPM) | Individual wheel rotational speed indicators. |
 
-#### 3. Noise and Bias Formulation
-* **GPS Speed/Position:** Injects Gaussian white noise ($\sigma_x, \sigma_y = 2.0\text{m}$, $\sigma_{\text{speed}} = 0.05\text{m/s}$) to model multipath and signal attenuation.
-* **IMU Accel/Gyro Bias:** Accelerations ($a_x, a_y$) and yaw rate ($\omega_z$) are corrupted by high-frequency white noise ($\sigma_a = 0.05\text{m/s}^2, \sigma_g = 0.001\text{rad/s}$) and dynamic bias random walks:
-  $$b(k+1) = b(k) + w(k), \quad w(k) \sim \mathcal{N}(0, \sigma_{\text{rw}}^2)$$
-* **MCU Wheel Speed Scales:** Wheel RPMs are scaled using static offset factors (representing wheel diameter mismatch) and dynamic scale offsets representing weight transfer during acceleration ($a_x$) and cornering ($\omega_z$), passed through a low-pass filter:
-  $$\text{scale}_i(k) = (1 + s_{\text{static}_i} + s_{\text{dyn}_i}(t))$$
-  $$\dot{s}_{\text{dyn}_i} = -\frac{1}{\tau_s} s_{\text{dyn}_i} + g_{a} |a_x| + g_{\omega} |\omega_z|$$
+#### 3. Noise and Bias Formulation (`config/ekf_publisher.yaml`)
+* **GPS Speed/Position:** Injects Gaussian white noise ($\sigma_x, \sigma_y = 2.0\text{ m}$, $\sigma_z = 0.10\text{ m}$, $\sigma_{\text{speed}} = 0.05\text{ m/s}$) to model multipath and signal attenuation.
+* **IMU Accel/Gyro Bias:** Accelerations ($a_x, a_y$) and yaw rate ($\omega_z$) are corrupted by white noise ($\sigma_a = 0.05\text{ m/s}^2, \sigma_g = 0.001\text{ rad/s}$) and dynamic bias random walks scaled by $\sqrt{\Delta t}$:
+  $$b(k+1) = b(k) + w(k), \quad w(k) \sim \mathcal{N}(0, \sigma_{\text{rw}}^2 \Delta t)$$
+* **MCU Wheel Speed Scales:** Wheel RPMs are scaled using static common + per-wheel offsets and a clamped discrete-time Ornstein-Uhlenbeck (AR(1)) dynamic scale factor driven by $|a_x|$ and $|\omega_z|$ (plus additive RPM white noise, $\sigma_{\text{rpm}} = 4.0\text{ RPM}$ in `ekf_publisher.yaml`):
+  $$\text{scale}_i(k) = 1 + s_{\text{ws}} + s_{\text{static}_i} + s_{\text{dyn}_i}(k)$$
+  $$s_{\text{dyn}_i}(k+1) = \text{clip}\!\left(\alpha\, s_{\text{dyn}_i}(k) + \mathcal{N}\!\left(0,\, \sigma_{\text{dyn}}^2(1 - \alpha^2)\right),\, -s_{\max},\, s_{\max}\right), \quad \alpha = e^{-\Delta t / \tau_s}$$
 
 </details>
 
@@ -373,7 +384,7 @@ At 20 Hz, the node tracks if the vehicle hits any track cone using an Oriented B
           └───────► Local Y (Left)
 ```
 
-The chassis has length $L$, width $W$, and an offset $x_{\text{offset}}$ from the rear axle center. For each cone $C$ at global coordinates $(x_c, y_c)$, the relative distance vector is translated and rotated into the vehicle's heading frame ($\theta$):
+The chassis has length $L$, width $W$, and an offset $x_{\text{offset}}$ from the vehicle origin (`base_link`). For each cone $C$ at global coordinates $(x_c, y_c)$, the relative distance vector is translated and rotated into the vehicle's heading frame ($\theta$):
 
 $$\begin{bmatrix} dx_{\text{local}} \\ dy_{\text{local}} \end{bmatrix} = \begin{bmatrix} \cos\theta & \sin\theta \\ -\sin\theta & \cos\theta \end{bmatrix} \begin{bmatrix} x_c - x_{\text{car}} \\ y_c - y_{\text{car}} \end{bmatrix}$$
 
@@ -385,7 +396,7 @@ $$\left| dx_{\text{local}} - x_{\text{offset}} \right| \le \frac{L}{2} + r_{\tex
 > **Debounce Filter:** To prevent a single collision from double-counting, hit cones are added to an active overlap set. Re-hitting a cone is blocked until the car physically exits the cone's bounding box boundaries.
 
 ### 2. Camera Field-of-View (FOV) Emulation
-At 5 Hz, the node simulates visual perception by filtering track cones within a rectangular frustum extending **30m forward** and **$\pm 3\text{m}$ laterally** from the vehicle front. Cones inside this region are compiled and published on `visible_cones`.
+At 5 Hz, the node simulates visual perception by filtering track cones within a rectangular frustum extending **30m forward** and **$\pm 3\text{m}$ laterally** from the vehicle origin (`base_link`). Cones inside this region are compiled and published on `visible_cones`.
 
 </details>
 
@@ -496,8 +507,8 @@ This script handles cleanup, checks if a build is necessary based on git commit 
 | `make build` | Builds the workspace using `colcon build`. |
 | `make clean` | Removes `build/`, `install/`, and `log/` build directories. |
 | `make test` | Executes the full 14-phase integration test suite. |
-| `make docker` | Launches the simulator inside a Docker container. |
-| `make reset_position` | Resets vehicle pose back to the starting line. |
+| `make docker` | Launches the simulator inside Docker (CPU / integrated GPU compatible). |
+| `make docker-nvidia` | Launches the simulator inside Docker with NVIDIA GPU passthrough. |
 | `make display` | Previews the vehicle URDF links and joints in RViz 2. |
 | `make kill` | Forcefully terminates all ROS 2, Gazebo, and RViz background daemons. |
 | `./scripts/sim.sh --mode sim --world Map1Opt.world --headless` | Launches Gazebo directly with custom world and GUI flags. |

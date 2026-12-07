@@ -1,15 +1,15 @@
 ###############################################################################
-# BGR_Simulator – Docker Compose
+# BGR_Simulator – Docker Compose (Default: CPU / Integrated GPU compatible)
 #
 # Usage:
-#   make docker                                (Recommended - runs interactive session)
-#   docker compose run simulator               (Direct docker command)
-#   docker compose up --build                  (Headless – physics only)
-#   xhost +local:root                          (Allow GUI apps from Docker)
-#   HEADLESS=False docker compose up --build   (Headed – with Gazebo GUI)
+#   make docker                                (Default: headed Gazebo GUI)
+#   make docker-nvidia                         (With NVIDIA GPU acceleration)
+#   HEADLESS=True docker compose up --build    (Headless – physics & ROS 2 only)
+#   WORLD=SkidpadOpt.world docker compose up   (Custom track)
+#   MODE=keyboard docker compose up            (Keyboard teleop inside Docker)
 #
-# Run this on host if encountering GUI/display problems:
-#   xhost +local:docker
+# Linux host X11 permission (run on host before launching headed GUI):
+#   xhost +local:root
 ###############################################################################
 
 services:
@@ -23,14 +23,7 @@ services:
     network_mode: host
     ipc: host # Fixes ROS 2 topic payload visibility outside docker
     devices:
-      - /dev/dri:/dev/dri # Enables the integrated graphics of the cpu to be used (in case a dedicated gpu is not available)
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+      - /dev/dri:/dev/dri # Enables integrated GPU / Mesa rendering when available
     environment:
       - ROS_DOMAIN_ID=0
       - ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET
