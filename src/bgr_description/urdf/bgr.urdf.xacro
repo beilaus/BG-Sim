@@ -28,8 +28,8 @@
   <xacro:property name="steer_limit"  value="0.6"/>     
   
   <!-- Sensor update rates (Hz) -->
-  <xacro:arg name="lidar_update_rate"     default="50"/>
-  <xacro:arg name="front_cam_update_rate" default="30"/>
+  <xacro:arg name="lidar_update_rate"     default="15"/>
+  <xacro:arg name="front_cam_update_rate" default="10"/>
 
   <xacro:property name="lidar_update_rate"     value="$(arg lidar_update_rate)"/>
   <xacro:property name="imu_update_rate"       value="10"/>

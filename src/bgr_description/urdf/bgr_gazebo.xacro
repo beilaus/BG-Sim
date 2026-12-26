@@ -119,16 +119,17 @@
       <always_on>false</always_on>
       <visualize>true</visualize>
       <update_rate>${lidar_update_rate}</update_rate> <!-- Adjust in urdf -->
+      <!-- 400 x 32 = 12,800 pts/scan @ 15 Hz = 192,000 pts/sec (192k lasers/s) -->
       <ray>
          <scan>
             <horizontal>
-              <samples>360</samples>
+              <samples>400</samples>
               <resolution>1</resolution>
               <min_angle>-1</min_angle>
               <max_angle>1</max_angle>
             </horizontal>
             <vertical>
-            <samples>256</samples>
+            <samples>32</samples>
             <resolution>1</resolution>
             <min_angle>-0.218</min_angle> <max_angle>0.218</max_angle>  </vertical>
           </scan>
